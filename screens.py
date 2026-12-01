@@ -14,7 +14,7 @@ Screens:
                     animal (todos from the planner; example events)
 - planner         — the daily screen or the bingo card, as the planner's
                     export asks
-- bingo           — the planner's chosen 4x4 bingo card
+- bingo           — the planner's chosen bingo card (3x3, 4x4 or 5x5)
 - placeholder     — proves the whole pipeline end to end
 - palette_test    — six solid color bands; verifies color mapping on the panel
 - dither_test     — gradients; judges dither quality
@@ -1411,8 +1411,11 @@ def _snow_report(d, x, bottom, snow, X, Y, halo, name: str = "", align: str = "l
 # and the faded past, see DECISIONS §26.
 
 # owner → (outline colour, letter): the letter is always drawn, so an owner
-# is never told by colour alone.
-DAILY_OWNERS = {"m": (BLUE, "M"), "k": (RED, "K"), "mk": (YELLOW, "MK")}
+# is never told by colour alone. J and KR own cards only; their done squares
+# still reach the daily list (§33).
+DAILY_OWNERS = {"m": (BLUE, "M"), "k": (RED, "K"), "mk": (YELLOW, "MK"),
+                "j": (GREEN, "J"), "kr": (BLACK, "KR")}
+DAILY_TODO_OWNERS = ("m", "k", "mk")   # the owners with open todos, in list order
 # Days before today and done todos are drawn in this ink: a light grey that
 # dithers to a fine black-on-paper stipple, so the text reads as faded but
 # its letterforms hold (DECISIONS §26).
@@ -1422,7 +1425,7 @@ DAILY_LANDSCAPE_ART_X = 1060
 DAILY_LIST_X = 620         # landscape: the todo list's left edge
 DAILY_LIST_GAP = 28        # portrait: between the calendar and the list
 DAILY_MARGIN = 40
-DAILY_OPEN_PER_OWNER = 2   # open todos shown per owner (m, k, mk) ...
+DAILY_OPEN_PER_OWNER = 2   # open todos shown per todo owner ...
 DAILY_DONE_MAX = 3         # ... then at most this many done, newest first
 DAILY_DAY_MAX_EVENTS = 4   # lines per day before it is squeezed to fit
 DAILY_EVENT_ROW_H = 36
@@ -1488,9 +1491,9 @@ def _todo_rows(todos: dict) -> list[tuple[dict, bool]]:
     items per owner, interleaved M, K, MK, then the DAILY_DONE_MAX most
     recently done."""
     by_owner = {o: [t for t in todos.get("open") or [] if t.get("owner") == o]
-                [:DAILY_OPEN_PER_OWNER] for o in DAILY_OWNERS}
+                [:DAILY_OPEN_PER_OWNER] for o in DAILY_TODO_OWNERS}
     open_rows = [by_owner[o][i] for i in range(DAILY_OPEN_PER_OWNER)
-                 for o in DAILY_OWNERS if i < len(by_owner[o])]
+                 for o in DAILY_TODO_OWNERS if i < len(by_owner[o])]
     done = sorted(todos.get("done") or [], key=lambda t: t.get("date") or "",
                   reverse=True)[:DAILY_DONE_MAX]
     return [(t, False) for t in open_rows] + [(t, True) for t in done]
@@ -2254,17 +2257,21 @@ def _draw_twine(img: Image.Image, holes, joined: bool, cards_bottom: int,
 
 
 # ── bingo ─────────────────────────────────────────────────────────────────────
-# One of the planner's 4x4 bingo cards, the one its `bingo_card` names
-# (DECISIONS §31). A done square gets a "dobber": a stippled disc with a
-# solid rim in one ink, the summary still legible over it.
+# One of the planner's bingo cards, the one its `bingo_card` names: 3x3,
+# 4x4 or 5x5 (DECISIONS §31, §33). A done square gets a "dobber": a
+# stippled disc with a solid rim in one ink, the summary still legible
+# over it.
 
 BINGO_INK = RED
 BINGO_RULE = 2             # the grid's hairlines, layout px
 BINGO_HEADER_H = 96        # title row, above the rule under it
-BINGO_PAD = 24             # inside a cell, around its summary
-BINGO_TEXT_PX = (46, 20)   # a summary's largest and smallest type
+# Per card size: the padding inside a cell around its summary, a summary's
+# largest and smallest type (layout px), and the dobber's radius as a share
+# of the cell's shorter side. The 4x4 is the size the rest was tuned on (§33).
+BINGO_PAD = {3: 28, 4: 24, 5: 16}
+BINGO_TEXT_PX = {3: (56, 24), 4: (46, 20), 5: (38, 18)}
+BINGO_DOBBER_R = {3: 0.44, 4: 0.44, 5: 0.47}
 BINGO_LINE_H = 1.35        # a summary's line height, as a share of its type size
-BINGO_DOBBER_R = 0.44      # the disc's radius, as a share of the cell's shorter side
 # A done square's summary stays inside its disc: its block's corners lie
 # within this share of the radius (clear of the rim and the halo).
 BINGO_TEXT_IN_DISC = 0.85
@@ -2303,14 +2310,14 @@ def _dobber(img: Image.Image, stipple: Image.Image, cx: float, cy: float, r: flo
 
 
 def _fit_summary(d: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int, Y,
-                 disc_r: float | None = None) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont,
-                                                       int, list[str]]:
+                 text_px: tuple[int, int], disc_r: float | None = None
+                 ) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont, int, list[str]]:
     """The largest Michroma size at which `text` wraps into the box (and,
     given `disc_r`, into a circle that radius: the wider the block is
     allowed, the shorter it must be), and its lines (at most three). At the
     smallest size, lines are cut to fit. In a disc a two-word summary takes
     a line per word."""
-    big, small = BINGO_TEXT_PX
+    big, small = text_px
     words = text.split()
     one_per_line = disc_r is not None and len(words) == 2
     for size in range(Y(big), Y(small) - 1, -2):
@@ -2362,23 +2369,26 @@ def _bingo(width: int, height: int, card: dict) -> Image.Image:
     rule = max(1, Y(BINGO_RULE))
     gx0, gy0 = m, top + Y(BINGO_HEADER_H)
     gx1, gy1 = width - m, foot_top - Y(16)
-    cw, ch = (gx1 - gx0) / planner_source.GRID, (gy1 - gy0) / planner_source.GRID
+    n = card["size"]
+    cw, ch = (gx1 - gx0) / n, (gy1 - gy0) / n
     stipple = _stipple(img.size)
-    r = BINGO_DOBBER_R * min(cw, ch)
+    r = BINGO_DOBBER_R[n] * min(cw, ch)
     for sq in squares:
         if sq["done"]:
             _dobber(img, stipple, gx0 + (sq["col"] + 0.5) * cw, gy0 + (sq["row"] + 0.5) * ch,
                     r, max(2, Y(BINGO_RIM)))
-    for i in range(planner_source.GRID + 1):
+    for i in range(n + 1):
         x = round(gx0 + i * cw)
         y = round(gy0 + i * ch)
         d.line([(x, gy0), (x, gy1)], fill=BLACK, width=rule)
         d.line([(gx0, y), (gx1, y)], fill=BLACK, width=rule)
 
-    pad = X(BINGO_PAD)
+    pad = X(BINGO_PAD[n])
     for sq in squares:
+        if not sq["summary"].strip():
+            continue   # an empty square is an empty cell (never done: planner_source)
         f, size, lines = _fit_summary(d, sq["summary"], int(cw) - 2 * pad, int(ch) - 2 * pad,
-                                      Y, disc_r=r if sq["done"] else None)
+                                      Y, BINGO_TEXT_PX[n], disc_r=r if sq["done"] else None)
         cx, cy = gx0 + (sq["col"] + 0.5) * cw, gy0 + (sq["row"] + 0.5) * ch
         lh = size * BINGO_LINE_H
         halo = {"stroke_width": max(2, Y(4)), "stroke_fill": WHITE} if sq["done"] else {}

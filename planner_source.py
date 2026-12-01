@@ -1,6 +1,6 @@
 """The planner service's export, read for the planner screens (DECISIONS §31).
 
-The planner writes `inkplate.json` (schema_version 1) atomically, hourly and
+The planner writes `inkplate.json` (schema_version 2) atomically, hourly and
 on every edit; config.PLANNER_EXPORT names it. This module validates it and
 hands the screens the shapes they draw:
 
@@ -8,7 +8,8 @@ hands the screens the shapes they draw:
   planner_stub.get_planner documents). Todos are real; events are still the
   stub's, because the export's calendar is empty until the calendar feed
   exists, so the page says "Example events".
-- get_bingo(today): the card the planner's `bingo_card` names.
+- get_bingo(today): the card the planner's `bingo_card` names (3x3, 4x4 or
+  5x5; DECISIONS §33).
 - view(): which planner screen the export asks for ("daily" or "bingo").
 """
 
@@ -22,11 +23,12 @@ from datasources import REPEATED_FAILURES
 
 log = logging.getLogger("inkplate.planner")
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 VIEWS = ("daily", "bingo")
-# The planner's owners → the screens' owner tags.
-OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk"}
-GRID = 4
+# The planner's owners → the screens' owner tags (DECISIONS §33).
+OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk", "jeremy": "j", "krista": "kr"}
+TODO_OWNERS = ("matt", "kass", "together")
+SIZES = (3, 4, 5)
 
 _failures = 0   # renders in a row that couldn't use the export
 
@@ -50,16 +52,49 @@ def _string(v, what: str) -> str:
     return v
 
 
-def _owner(v, what: str) -> str:
-    """A known owner key. Type-checked first: an unhashable value would
+def _owner(v, what: str, owners=OWNER_TAGS) -> str:
+    """A key of `owners`. Type-checked first: an unhashable value would
     raise TypeError on the membership test, escaping the fallback."""
-    if not isinstance(v, str) or v not in OWNER_TAGS:
+    if not isinstance(v, str) or v not in owners:
         raise ValueError(f"{what} is not a known owner")
     return v
 
 
+def _card(card) -> None:
+    """One card: its id is "<owner>-<size>", and it has exactly one square
+    per cell of its size x size grid. A square may be empty (summary ""),
+    but an empty square can't be done."""
+    if not isinstance(card, dict):
+        raise ValueError("a card is not an object")
+    owner = _owner(card.get("owner"), "a card's owner")
+    n = card.get("size")
+    if type(n) is not int or n not in SIZES:
+        raise ValueError("a card's size is not 3, 4 or 5")
+    if card.get("id") != f"{owner}-{n}":
+        raise ValueError("a card's id is not its owner and size")
+    _string(card.get("title"), "a card's title")
+    squares = card.get("squares")
+    if not isinstance(squares, list) or len(squares) != n * n:
+        raise ValueError("a card does not have size x size squares")
+    cells = set()
+    for sq in squares:
+        if not isinstance(sq, dict):
+            raise ValueError("a square is not an object")
+        r, c = sq.get("row"), sq.get("col")
+        if type(r) is not int or type(c) is not int or not (0 <= r < n and 0 <= c < n):
+            raise ValueError("a square is off its card's grid")
+        summary = _string(sq.get("summary"), "a square's summary")
+        if type(sq.get("done")) is not bool:
+            raise ValueError("a square's done is not true or false")
+        if sq["done"] and not summary.strip():
+            raise ValueError("an empty square is done")
+        cells.add((r, c))
+    if len(cells) != n * n:
+        raise ValueError("a card has two squares in one cell")
+
+
 def _validate(data) -> dict:
-    """The export if it matches schema_version 1, else ValueError naming the
+    """The export if it matches schema_version 2, else ValueError naming the
     field (never its contents: todo text is personal). Every shape is
     checked before it is used, so any malformed export is a ValueError."""
     if not isinstance(data, dict):
@@ -70,37 +105,21 @@ def _validate(data) -> dict:
     _timestamp(data.get("generated_at"), "generated_at")
     if not isinstance(data.get("view"), str) or data["view"] not in VIEWS:
         raise ValueError("view is not daily or bingo")
-    _owner(data.get("bingo_card"), "bingo_card")
     cards = data.get("cards")
     if not isinstance(cards, list):
         raise ValueError("cards is not a list")
     for card in cards:
-        if not isinstance(card, dict):
-            raise ValueError("a card is not an object")
-        _owner(card.get("id"), "a card's id")
-        _string(card.get("title"), "a card's title")
-        squares = card.get("squares")
-        if not isinstance(squares, list):
-            raise ValueError("a card's squares is not a list")
-        cells = set()
-        for sq in squares:
-            if not isinstance(sq, dict):
-                raise ValueError("a square is not an object")
-            r, c = sq.get("row"), sq.get("col")
-            if type(r) is not int or type(c) is not int or not (0 <= r < GRID and 0 <= c < GRID):
-                raise ValueError("a square is off the 4x4 grid")
-            _string(sq.get("summary"), "a square's summary")
-            if type(sq.get("done")) is not bool:
-                raise ValueError("a square's done is not true or false")
-            cells.add((r, c))
-        if len(cells) != GRID * GRID or len(squares) != GRID * GRID:
-            raise ValueError("a card does not have one square per cell of 4x4")
-    if data["bingo_card"] not in {c["id"] for c in cards}:
+        _card(card)
+    card_owner = {c["id"]: c["owner"] for c in cards}
+    if len(card_owner) != len(cards):
+        raise ValueError("two cards share an id")
+    bingo_card = data.get("bingo_card")
+    if not isinstance(bingo_card, str) or bingo_card not in card_owner:
         raise ValueError("bingo_card names no card in cards")
     next_up = data.get("next_up")
     if not isinstance(next_up, dict):
         raise ValueError("next_up is not an object")
-    for owner in OWNER_TAGS:
+    for owner in TODO_OWNERS:
         item = next_up.get(owner)
         if item is not None:
             if not isinstance(item, dict):
@@ -112,7 +131,16 @@ def _validate(data) -> dict:
     for item in completed:
         if not isinstance(item, dict):
             raise ValueError("a completed item is not an object")
-        _owner(item.get("owner"), "a completed item's owner")
+        kind = item.get("kind")
+        if kind == "todo":
+            _owner(item.get("owner"), "a completed todo's owner", TODO_OWNERS)
+        elif kind == "square":
+            owner = _owner(item.get("owner"), "a completed square's owner")
+            card = item.get("card")
+            if not isinstance(card, str) or card_owner.get(card) != owner:
+                raise ValueError("a completed square's card is not one of its owner's")
+        else:
+            raise ValueError("a completed item's kind is not todo or square")
         _string(item.get("text"), "a completed item's text")
         _timestamp(item.get("done_at"), "a completed item's done_at")
     return data
@@ -179,7 +207,7 @@ def get_planner(today: date, now: datetime | None = None) -> dict:
     if data is None:
         return {**stub, "stale": None}
     open_todos = [{"owner": OWNER_TAGS[o], "title": data["next_up"][o]["text"]}
-                  for o in OWNER_TAGS if data["next_up"].get(o)]
+                  for o in TODO_OWNERS if data["next_up"].get(o)]
     done_todos = [{"owner": OWNER_TAGS[t["owner"]], "title": t["text"],
                    "date": _timestamp(t["done_at"], "done_at").astimezone().date().isoformat()}
                   for t in data["completed"]]
@@ -188,8 +216,8 @@ def get_planner(today: date, now: datetime | None = None) -> dict:
 
 
 def get_bingo(today: date, now: datetime | None = None) -> dict:
-    """The bingo screen's card: {title, owner (tag), squares: 16 {row, col,
-    summary, done} in reading order, example, stale}."""
+    """The bingo screen's card: {title, owner (tag), size, squares: size x
+    size {row, col, summary, done} in reading order, example, stale}."""
     data = _load()
     if data is None:
         return {**planner_stub.get_bingo(), "stale": None}
@@ -197,5 +225,5 @@ def get_bingo(today: date, now: datetime | None = None) -> dict:
     squares = sorted(({"row": s["row"], "col": s["col"], "summary": s["summary"],
                        "done": s["done"]} for s in card["squares"]),
                      key=lambda s: (s["row"], s["col"]))
-    return {"title": card["title"], "owner": OWNER_TAGS[card["id"]], "squares": squares,
-            "example": False, "stale": _stale(data, today, now)}
+    return {"title": card["title"], "owner": OWNER_TAGS[card["owner"]], "size": card["size"],
+            "squares": squares, "example": False, "stale": _stale(data, today, now)}

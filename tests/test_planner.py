@@ -14,13 +14,18 @@ import planner_source
 GENERATED = datetime(2026, 11, 24, 4, 0, tzinfo=timezone.utc)   # 20:00 on the 23rd, LA
 
 
+def _make_card(owner: str, n: int) -> dict:
+    """A size x size card, its first three squares done and its last empty."""
+    return {"id": f"{owner}-{n}", "owner": owner, "size": n, "title": owner.capitalize(),
+            "squares": [{"row": i // n, "col": i % n,
+                         "summary": f"Square {i}" if i < n * n - 1 else "",
+                         "done": i < 3, "done_at": None} for i in range(n * n)]}
+
+
 def _export(**over) -> dict:
-    cards = [{"id": cid, "title": cid.capitalize(),
-              "squares": [{"row": i // 4, "col": i % 4, "summary": f"Square {i}",
-                           "done": i < 3, "done_at": None} for i in range(16)]}
-             for cid in ("matt", "kass", "together")]
-    return {"schema_version": 1, "generated_at": GENERATED.isoformat(),
-            "view": "daily", "bingo_card": "kass", "cards": cards,
+    cards = [_make_card(o, n) for o in planner_source.OWNER_TAGS for n in planner_source.SIZES]
+    return {"schema_version": 2, "generated_at": GENERATED.isoformat(),
+            "view": "daily", "bingo_card": "kass-4", "cards": cards,
             "next_up": {"matt": {"id": "t1", "text": "Sort the shed"}, "kass": None,
                         "together": {"id": "t2", "text": "Book a table"}},
             "completed": [], "calendar": []} | over
@@ -58,13 +63,14 @@ def test_export_maps_to_the_daily_screen_with_local_done_dates(export, los_angel
     export(completed=[
         {"kind": "todo", "id": "t9", "owner": "together", "text": "Late one",
          "done_at": "2026-11-24T07:59:59.000000Z"},          # 23:59:59 on the 23rd, LA
-        {"kind": "square", "id": "kass:0:0", "owner": "kass", "text": "Square 0",
-         "done_at": "2026-11-24T08:00:00.000000Z", "row": 0, "col": 0}])   # 00:00 on the 24th
+        {"kind": "square", "id": "krista-3:0:0", "owner": "krista", "card": "krista-3",
+         "text": "Square 0", "row": 0, "col": 0,
+         "done_at": "2026-11-24T08:00:00.000000Z"}])                   # 00:00 on the 24th
     p = planner_source.get_planner(date(2026, 11, 23), now=GENERATED)
     assert p["todos"]["open"] == [{"owner": "m", "title": "Sort the shed"},
                                   {"owner": "mk", "title": "Book a table"}]
     assert [(t["owner"], t["date"]) for t in p["todos"]["done"]] == [
-        ("mk", "2026-11-23"), ("k", "2026-11-24")]
+        ("mk", "2026-11-23"), ("kr", "2026-11-24")]
     assert (p["example"], p["example_events"], p["stale"]) == (False, True, None)
 
 
@@ -82,7 +88,7 @@ def test_offline_marker_from_exactly_twice_the_cadence(export, los_angeles):
 def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, caplog):
     caplog.set_level(logging.WARNING, logger="inkplate.planner")
     today = date(2026, 11, 23)
-    export(schema_version=2)
+    export(schema_version=1)
     levels = []
     for _ in range(3):
         p = planner_source.get_planner(today)
@@ -92,7 +98,7 @@ def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, c
     assert planner_source.get_bingo(today)["example"] is True
     # A wrong-typed value (unhashable, so a bare membership test would raise
     # TypeError) is the same logged fallback, and view() doesn't raise.
-    export(bingo_card=["matt"])
+    export(bingo_card=["matt-4"])
     assert planner_source.get_bingo(today)["example"] is True
     assert planner_source.view() == "daily"
 
@@ -111,3 +117,26 @@ def test_planner_screen_follows_the_exports_view(data_dir, fake_data, export):
     m2 = renderer.ensure_fresh()
     assert (m2["screen"], m2["drawn"]) == ("planner", "bingo")
     assert m2["image_version"] == m1["image_version"] + 1
+
+
+def test_a_5x5_card_with_an_empty_square_draws_from_the_export(export):
+    import screens
+    export(view="bingo", bingo_card="jeremy-5")
+    card = planner_source.get_bingo(date(2026, 11, 23), now=GENERATED)
+    assert (card["example"], card["owner"], card["size"], len(card["squares"])) == \
+        (False, "j", 5, 25)
+    assert screens.bingo(1200, 1600).size == (1200, 1600)
+
+
+@pytest.mark.parametrize("bad", ["count", "empty_done"])
+def test_a_malformed_card_falls_back_to_the_stub(export, bad):
+    """A 5x5 card with a 4x4's sixteen squares, or an empty square that is
+    done: the whole export is unusable, not just that card."""
+    card = _make_card("kass", 5)
+    if bad == "count":
+        card["squares"] = _make_card("kass", 4)["squares"]
+    else:
+        card["squares"][-1]["done"] = True
+    cards = [c for c in _export()["cards"] if c["id"] != "kass-5"] + [card]
+    export(cards=cards, bingo_card="matt-3")
+    assert planner_source.get_bingo(date(2026, 11, 23))["example"] is True
