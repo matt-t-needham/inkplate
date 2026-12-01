@@ -60,7 +60,7 @@ def _owner(v, what: str, owners=OWNER_TAGS) -> str:
     return v
 
 
-def _card(card) -> dict:
+def _card(card) -> None:
     """One card: its id is "<owner>-<size>", and it has exactly one square
     per cell of its size x size grid. A square may be empty (summary ""),
     but an empty square can't be done."""
@@ -91,7 +91,6 @@ def _card(card) -> dict:
         cells.add((r, c))
     if len(cells) != n * n:
         raise ValueError("a card has two squares in one cell")
-    return card
 
 
 def _validate(data) -> dict:
