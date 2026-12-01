@@ -61,13 +61,17 @@ CONTACT = os.environ.get("INKPLATE_CONTACT", "https://github.com/matt-t-needham/
 ANIMAL_IMG_WIDTH = int(os.environ.get("INKPLATE_ANIMAL_IMG_WIDTH", "1000"))
 
 # ── Planner ───────────────────────────────────────────────────────────────────
-# The planner service's export (inkplate.json, schema_version 2). Unset:
-# the planner screens draw planner_stub's example data. See planner_source.py.
+# The planner service's export (inkplate.json; planner_source.SCHEMA_VERSION).
+# Unset: the planner screens draw planner_stub's example data.
 PLANNER_EXPORT = (Path(os.environ["INKPLATE_PLANNER_EXPORT"])
                   if os.environ.get("INKPLATE_PLANNER_EXPORT") else None)
 # The planner rewrites the export hourly; older than this and the planner
 # screens say it is offline (twice the cadence, so one missed write is fine).
 PLANNER_STALE_S = 2 * 3600
+# The planner fetches the calendar feeds itself; when its oldest feed was
+# last fetched this long ago, or never, the daily screen says the calendar
+# is offline (DECISIONS §37).
+CALENDAR_STALE_S = 6 * 3600
 
 # ── Daily photo (Immich, DECISIONS §32) ───────────────────────────────────────
 # The portrait daily screen hangs one photo a day from the household's Immich

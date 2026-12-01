@@ -1,15 +1,18 @@
 """The planner service's export, read for the planner screens (DECISIONS §31).
 
-The planner writes `inkplate.json` (schema_version 4) atomically, hourly and
+The planner writes `inkplate.json` (schema_version 5) atomically, hourly and
 on every edit; config.PLANNER_EXPORT names it. This module validates it and
 hands the screens the shapes they draw:
 
 - get_planner(today): the daily screen's {"events", "todos", ...} (the shape
   planner_stub.get_planner documents). Todos are real: each of the five
   owners' next one, a todo or a square of a card marked "as todos"
-  (DECISIONS §36). Events are still the stub's, because the export's
-  calendar is empty until the calendar feed exists, so the page says
-  "Example events".
+  (DECISIONS §36). Events are real too when the planner has calendar
+  feeds (`calendar` an object, its events already per-day and local, an
+  empty list a real empty week); with none (`calendar` null) they are the
+  stub's and the page says "Example events". A calendar not fetched for
+  CALENDAR_STALE_S gets the offline marker, unless the export's own wins
+  (DECISIONS §37).
 - get_bingo(today, card_id): the card the pane chose, by its id (DECISIONS
   §34, §35). The export says nothing about what the panel shows.
 - list_cards(): the export's cards for the pane's picker.
@@ -26,7 +29,11 @@ from datasources import REPEATED_FAILURES
 
 log = logging.getLogger("inkplate.planner")
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+# Calendar events are Matt's, Kass's or both (an event on both calendars).
+CALENDAR_OWNERS = ("matt", "kass", "together")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+HHMM = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 # The planner's owners → the screens' owner tags (DECISIONS §33).
 OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk", "jeremy": "j", "krista": "kr"}
 # Only these own real todos; every owner can have a card's squares as todos
@@ -108,8 +115,48 @@ def _card(card) -> None:
         raise ValueError("a card has two squares in one cell")
 
 
+def _calendar(cal) -> None:
+    """Null (no calendar feeds on the planner) or {fetched_at: a timestamp
+    or null (a feed never fetched), events: [{date, time, all_day, owner,
+    title}]}: an ISO date, "HH:MM" or null (always null all day), a
+    calendar owner and a title that isn't blank."""
+    if cal is None:
+        return
+    if not isinstance(cal, dict):
+        raise ValueError("calendar is not null or an object")
+    if "fetched_at" not in cal:
+        raise ValueError("calendar has no fetched_at")
+    if cal["fetched_at"] is not None:
+        _timestamp(cal["fetched_at"], "calendar.fetched_at")
+    events = cal.get("events")
+    if not isinstance(events, list):
+        raise ValueError("calendar.events is not a list")
+    for ev in events:
+        if not isinstance(ev, dict):
+            raise ValueError("an event is not an object")
+        day = ev.get("date")
+        try:
+            if not isinstance(day, str) or not DATE.fullmatch(day):
+                raise ValueError
+            date.fromisoformat(day)
+        except ValueError:
+            raise ValueError("an event's date is not YYYY-MM-DD") from None
+        if "time" not in ev:
+            raise ValueError("an event has no time")
+        t = ev["time"]
+        if t is not None and not (isinstance(t, str) and HHMM.fullmatch(t)):
+            raise ValueError("an event's time is not HH:MM or null")
+        if type(ev.get("all_day")) is not bool:
+            raise ValueError("an event's all_day is not true or false")
+        if ev["all_day"] and t is not None:
+            raise ValueError("an all-day event has a time")
+        _owner(ev.get("owner"), "an event's owner", CALENDAR_OWNERS)
+        if not _string(ev.get("title"), "an event's title").strip():
+            raise ValueError("an event's title is empty")
+
+
 def _validate(data) -> dict:
-    """The export if it matches schema_version 4, else ValueError naming the
+    """The export if it matches schema_version 5, else ValueError naming the
     field (never its contents: todo text is personal). Every shape is
     checked before it is used, so any malformed export is a ValueError."""
     if not isinstance(data, dict):
@@ -167,6 +214,9 @@ def _validate(data) -> dict:
             raise ValueError("a completed item's kind is not todo or square")
         _string(item.get("text"), "a completed item's text")
         _timestamp(item.get("done_at"), "a completed item's done_at")
+    if "calendar" not in data:
+        raise ValueError("export has no calendar")
+    _calendar(data["calendar"])
     return data
 
 
@@ -204,6 +254,13 @@ def _load(card: str | None = None) -> dict | None:
     return data
 
 
+def _since(t: datetime, today: date) -> str:
+    """`t` in local time for an offline marker: HH:MM today, else with its
+    day and month."""
+    local = t.astimezone()   # the container's TZ, DECISIONS §11
+    return f"{local:%H:%M}" if local.date() == today else f"{local.day} {local:%b} {local:%H:%M}"
+
+
 def _stale(data: dict, today: date, now: datetime | None) -> str | None:
     """The offline marker's text when the export is too old, else None. Its
     time is the export's own, so the text is the same every render."""
@@ -211,15 +268,27 @@ def _stale(data: dict, today: date, now: datetime | None) -> str | None:
     made = _timestamp(data["generated_at"], "generated_at")
     if now - made < timedelta(seconds=config.PLANNER_STALE_S):
         return None
-    local = made.astimezone()   # the container's TZ, DECISIONS §11
-    when = f"{local:%H:%M}" if local.date() == today else f"{local.day} {local:%b} {local:%H:%M}"
-    return f"Planner offline since {when}"
+    return f"Planner offline since {_since(made, today)}"
+
+
+def _calendar_stale(cal: dict, today: date, now: datetime | None) -> str | None:
+    """The offline marker's text when the calendar's oldest feed was last
+    fetched CALENDAR_STALE_S ago or more, or never, else None (DECISIONS
+    §37)."""
+    if cal["fetched_at"] is None:
+        return "Calendar offline"
+    now = now or datetime.now(timezone.utc)
+    fetched = _timestamp(cal["fetched_at"], "calendar.fetched_at")
+    if now - fetched < timedelta(seconds=config.CALENDAR_STALE_S):
+        return None
+    return f"Calendar offline since {_since(fetched, today)}"
 
 
 def get_planner(today: date, now: datetime | None = None) -> dict:
-    """The daily screen's data. `stale` is the offline marker's text or None;
+    """The daily screen's data. `stale` is the offline marker's text or None
+    (the export's own staleness before the calendar's: one marker);
     `example` means it is all the stub's, `example_events` that only the
-    events are."""
+    events are (the planner has no calendar feeds)."""
     data = _load()
     stub = planner_stub.get_planner(today)
     if data is None:
@@ -231,8 +300,18 @@ def get_planner(today: date, now: datetime | None = None) -> dict:
     done_todos = [{"owner": OWNER_TAGS[t["owner"]], "title": t["text"],
                    "date": _timestamp(t["done_at"], "done_at").astimezone().date().isoformat()}
                   for t in data["completed"]]
-    return {"events": stub["events"], "todos": {"open": open_todos, "done": done_todos},
-            "example": False, "example_events": True, "stale": _stale(data, today, now)}
+    cal = data["calendar"]
+    if cal is None:
+        events = stub["events"]
+    else:
+        events = [{"date": e["date"], "time": e["time"], "all_day": e["all_day"],
+                   "owner": OWNER_TAGS[e["owner"]], "title": e["title"]}
+                  for e in cal["events"]]
+    stale = _stale(data, today, now)
+    if stale is None and cal is not None:
+        stale = _calendar_stale(cal, today, now)
+    return {"events": events, "todos": {"open": open_todos, "done": done_todos},
+            "example": False, "example_events": cal is None, "stale": stale}
 
 
 def list_cards() -> tuple[list[dict], str | None]:

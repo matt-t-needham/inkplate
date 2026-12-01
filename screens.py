@@ -1752,8 +1752,8 @@ def _draw_daily_caption(img: Image.Image, animal: dict, art_rect, right: int, to
 
 def daily(width: int, height: int) -> Image.Image:
     """This week's calendar and the todo list beside the daily animal. The
-    todos come from the planner's export (planner_source); the calendar is
-    example data until the shared calendar feed exists."""
+    todos and events come from the planner's export (planner_source); the
+    events are example data while the planner has no calendar feed."""
     import state
     cfg = state.load_config()
     today = date.today()
@@ -1802,7 +1802,7 @@ STALE_ROW_H = 46   # the offline marker's row, above the footer line
 def _daily_footer(d: ImageDraw.ImageDraw, planner: dict, height: int, X, Y) -> int:
     """Bottom-left: "Example data" while the planner is the stub, "Example
     events" while only the calendar is, and above it the offline marker
-    when the export is stale. Returns the footer's top."""
+    when the export or its calendar is stale. Returns the footer's top."""
     foot_top = height - Y(8) - Y(28)
     label = ("Example data" if planner.get("example")
              else "Example events" if planner.get("example_events") else None)
@@ -1817,7 +1817,7 @@ def _daily_footer(d: ImageDraw.ImageDraw, planner: dict, height: int, X, Y) -> i
 
 def _stale_marker(d: ImageDraw.ImageDraw, x: int, top: int, text: str, X, Y) -> None:
     """An outlined warning triangle with "!" and the words beside it: the
-    planner export is old."""
+    planner export, or the calendar it carries, is old."""
     h = Y(34)
     w = round(h * 1.15)
     y0 = top + (Y(STALE_ROW_H) - h) // 2

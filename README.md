@@ -107,8 +107,9 @@ docker logs apps-inkplate-1 -f
   vetoed there. *Previous* / *Next* save it and mark it reviewed. A print
   reviewed or adjusted here is the one that hangs on its day.
 - **Screen switcher** (top of the pane) — *Dashboard* or *Daily* (this
-  week's calendar and the todo list beside the daily print; example data
-  until the calendar feed and planner exist — DECISIONS §26).
+  week's calendar and the todo list beside the daily print, from the
+  planner's export; example events while the planner has no calendar
+  feed — DECISIONS §26, §31, §37).
 - **Configuration** — **panel rotation** (0/90/180/270°,
   the panel's clockwise turn — 90° or 270° hangs it vertically and the
   dashboard switches to its portrait layout; the device still receives a
