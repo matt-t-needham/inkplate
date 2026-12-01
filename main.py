@@ -187,7 +187,7 @@ async def api_config(request: Request):
     allowed = {"refresh_minutes", "refresh_anchor", "screen", "rotation", "portrait_layout",
                "tethered", "tethered_poll_seconds",
                "latitude", "longitude", "location_name",
-               "animal_period_days",
+               "animal_period_days", "bingo_owner", "bingo_size",
                "show_snow", "snow_latitude", "snow_longitude", "snow_location_name"}
     changes = {k: v for k, v in body.items() if k in allowed}
     if not changes:
@@ -346,9 +346,9 @@ def _fetch_upcoming_in_background(args: tuple) -> None:
 
 
 def _print_screen(cfg: dict) -> str:
-    """The print screen the panel shows ("planner" resolved to what it
-    draws), or the dashboard while it shows a test pattern or the bingo card."""
-    screen = screens.drawn_screen(cfg["screen"])
+    """The print screen the panel shows, or the dashboard while it shows a
+    test pattern or the bingo card."""
+    screen = cfg["screen"]
     return screen if screen in screens.PRINT_SCREENS else "dashboard"
 
 
@@ -416,7 +416,7 @@ def _preview_screen(screen: str | None, cfg: dict) -> tuple[str, tuple[int, int]
     """A preview's screen (default: the panel's print screen; 400 unless it
     hangs a print), the panel's upright size and the art layout it uses
     (None: its print can't be placed)."""
-    screen = screens.drawn_screen(screen) if screen else _print_screen(cfg)
+    screen = screen or _print_screen(cfg)
     if screen not in screens.PRINT_SCREENS:
         raise HTTPException(400, f"screen must be one of {', '.join(screens.PRINT_SCREENS)}")
     size = renderer.upright_size(cfg["rotation"])

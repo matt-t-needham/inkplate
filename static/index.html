@@ -103,6 +103,10 @@
   }
   .switcher button + button { border-left:1px solid var(--surface1); }
   .switcher button[aria-pressed="true"] { background:var(--mauve); color:#11111b; font-weight:700; }
+  /* The bingo card picker under it: whose card, then its size, a row each. */
+  .card-pick { flex-direction:column; align-items:flex-start; gap:8px; padding-top:10px; }
+  .card-pick[hidden] { display:none; }
+  .card-pick button { min-width:0; padding:0 12px; font-size:14px; }
 </style>
 </head>
 <body>
@@ -115,9 +119,24 @@
   <div class="seg">
     <button type="button" data-screen="dashboard" aria-pressed="false">Dashboard</button>
     <button type="button" data-screen="daily" aria-pressed="false">Daily</button>
-    <button type="button" data-screen="planner" aria-pressed="false" title="Whatever the planner asks for: the daily screen or a bingo card">Planner</button>
+    <button type="button" data-screen="bingo" aria-pressed="false" title="A bingo card from the planner, chosen below">Bingo</button>
   </div>
   <span class="msg" id="switch-msg"></span>
+</div>
+<div class="switcher card-pick" id="card-pick" role="group" aria-label="Bingo card" hidden>
+  <div class="seg" role="group" aria-label="Whose card">
+    <button type="button" data-owner="matt" aria-pressed="false">Matt</button>
+    <button type="button" data-owner="kass" aria-pressed="false">Kass</button>
+    <button type="button" data-owner="together" aria-pressed="false">Together</button>
+    <button type="button" data-owner="jeremy" aria-pressed="false">Jeremy</button>
+    <button type="button" data-owner="krista" aria-pressed="false">Krista</button>
+  </div>
+  <div class="seg" role="group" aria-label="Card size">
+    <button type="button" data-size="3" aria-pressed="false">3x3</button>
+    <button type="button" data-size="4" aria-pressed="false">4x4</button>
+    <button type="button" data-size="5" aria-pressed="false">5x5</button>
+  </div>
+  <span class="msg" id="card-msg"></span>
 </div>
 
 <main>
@@ -181,7 +200,7 @@
 
     <div class="card">
       <h2>Test patterns</h2>
-      <div class="field"><label for="f-screen" title="Shows a test pattern (or the bingo card on its own) instead of the Dashboard, Daily or Planner screen; applies at once.">Pattern</label><select id="f-screen"></select></div>
+      <div class="field"><label for="f-screen" title="Shows a test pattern instead of the Dashboard, Daily or Bingo screen; applies at once.">Pattern</label><select id="f-screen"></select></div>
     </div>
   </div>
 </main>
@@ -296,29 +315,42 @@ $('btn-save').addEventListener('click', async () => {
   setTimeout(() => { msg.textContent = ''; }, 3000);
 });
 
-// ── Screen: the switcher (Dashboard / Daily / Planner) and the test-pattern picker ──
-// Both set the panel's screen through api/config, then re-render the preview.
-const MAIN_SCREENS = ['dashboard', 'daily', 'planner'];
-async function setScreen(screen, msgEl) {
-  document.querySelectorAll('.switcher button').forEach(b => { b.disabled = true; });
+// ── Screen: the switcher (Dashboard / Daily / Bingo), the bingo card picker
+// and the test-pattern picker ──
+// All set the panel's config through api/config, then re-render the preview.
+const MAIN_SCREENS = ['dashboard', 'daily', 'bingo'];
+async function setConfig(change, msgEl) {
+  const btns = document.querySelectorAll('.switcher button');
+  btns.forEach(b => { b.disabled = true; });
   try {
-    await api('POST', 'api/config', {screen});
+    await api('POST', 'api/config', change);
     await loadState();
     refreshPreviewImg();
   } catch (e) {
     flash(msgEl, 'failed: ' + e.message, false);
   } finally {
-    document.querySelectorAll('.switcher button').forEach(b => { b.disabled = false; });
+    btns.forEach(b => { b.disabled = false; });
   }
 }
-document.querySelectorAll('.switcher button').forEach(b =>
-  b.addEventListener('click', () => setScreen(b.dataset.screen, $('switch-msg'))));
+document.querySelectorAll('.switcher button[data-screen]').forEach(b =>
+  b.addEventListener('click', () => setConfig({screen: b.dataset.screen}, $('switch-msg'))));
+document.querySelectorAll('#card-pick button[data-owner]').forEach(b =>
+  b.addEventListener('click', () => setConfig({bingo_owner: b.dataset.owner}, $('card-msg'))));
+document.querySelectorAll('#card-pick button[data-size]').forEach(b =>
+  b.addEventListener('click', () =>
+    setConfig({bingo_size: parseInt(b.dataset.size, 10)}, $('card-msg'))));
 $('f-screen').addEventListener('change', e => {
-  if (e.target.value) setScreen(e.target.value, $('save-msg'));
+  if (e.target.value) setConfig({screen: e.target.value}, $('save-msg'));
 });
 function renderScreen(st) {
-  document.querySelectorAll('.switcher button').forEach(b =>
-    b.setAttribute('aria-pressed', String(b.dataset.screen === st.config.screen)));
+  const cfg = st.config;
+  document.querySelectorAll('.switcher button[data-screen]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.screen === cfg.screen)));
+  $('card-pick').hidden = cfg.screen !== 'bingo';
+  document.querySelectorAll('#card-pick button[data-owner]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.owner === cfg.bingo_owner)));
+  document.querySelectorAll('#card-pick button[data-size]').forEach(b =>
+    b.setAttribute('aria-pressed', String(parseInt(b.dataset.size, 10) === cfg.bingo_size)));
   const sel = $('f-screen');
   const patterns = st.screens.filter(s => !MAIN_SCREENS.includes(s));
   if (sel.options.length !== patterns.length + 1) {

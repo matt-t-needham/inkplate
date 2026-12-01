@@ -1,6 +1,6 @@
 """The planner service's export, read for the planner screens (DECISIONS §31).
 
-The planner writes `inkplate.json` (schema_version 2) atomically, hourly and
+The planner writes `inkplate.json` (schema_version 3) atomically, hourly and
 on every edit; config.PLANNER_EXPORT names it. This module validates it and
 hands the screens the shapes they draw:
 
@@ -8,9 +8,8 @@ hands the screens the shapes they draw:
   planner_stub.get_planner documents). Todos are real; events are still the
   stub's, because the export's calendar is empty until the calendar feed
   exists, so the page says "Example events".
-- get_bingo(today): the card the planner's `bingo_card` names (3x3, 4x4 or
-  5x5; DECISIONS §33).
-- view(): which planner screen the export asks for ("daily" or "bingo").
+- get_bingo(today, owner, size): the card the pane chose (3x3, 4x4 or 5x5;
+  DECISIONS §33, §34). The export says nothing about what the panel shows.
 """
 
 import json
@@ -23,8 +22,7 @@ from datasources import REPEATED_FAILURES
 
 log = logging.getLogger("inkplate.planner")
 
-SCHEMA_VERSION = 2
-VIEWS = ("daily", "bingo")
+SCHEMA_VERSION = 3
 # The planner's owners → the screens' owner tags (DECISIONS §33).
 OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk", "jeremy": "j", "krista": "kr"}
 TODO_OWNERS = ("matt", "kass", "together")
@@ -94,7 +92,7 @@ def _card(card) -> None:
 
 
 def _validate(data) -> dict:
-    """The export if it matches schema_version 2, else ValueError naming the
+    """The export if it matches schema_version 3, else ValueError naming the
     field (never its contents: todo text is personal). Every shape is
     checked before it is used, so any malformed export is a ValueError."""
     if not isinstance(data, dict):
@@ -103,8 +101,6 @@ def _validate(data) -> dict:
     if type(v) is not int or v != SCHEMA_VERSION:
         raise ValueError(f"schema_version is not {SCHEMA_VERSION}")
     _timestamp(data.get("generated_at"), "generated_at")
-    if not isinstance(data.get("view"), str) or data["view"] not in VIEWS:
-        raise ValueError("view is not daily or bingo")
     cards = data.get("cards")
     if not isinstance(cards, list):
         raise ValueError("cards is not a list")
@@ -113,9 +109,6 @@ def _validate(data) -> dict:
     card_owner = {c["id"]: c["owner"] for c in cards}
     if len(card_owner) != len(cards):
         raise ValueError("two cards share an id")
-    bingo_card = data.get("bingo_card")
-    if not isinstance(bingo_card, str) or bingo_card not in card_owner:
-        raise ValueError("bingo_card names no card in cards")
     next_up = data.get("next_up")
     if not isinstance(next_up, dict):
         raise ValueError("next_up is not an object")
@@ -155,13 +148,17 @@ def _read():
     return _validate(json.loads(config.PLANNER_EXPORT.read_text(encoding="utf-8")))
 
 
-def _load() -> dict | None:
+def _load(card: str | None = None) -> dict | None:
     """The export for a render, logging a failure (WARNING, ERROR from
     REPEATED_FAILURES in a row) and a recovery after a reported run. None:
-    draw the example data. A render never fails because of the planner."""
+    draw the example data. A render never fails because of the planner.
+    Given a card id, an export without that card is a failure too."""
     global _failures
     try:
         data = _read()
+        if data is not None and card is not None and \
+                not any(c["id"] == card for c in data["cards"]):
+            raise ValueError(f"cards has no {card}")
     except (OSError, ValueError) as e:
         _failures += 1
         level = logging.ERROR if _failures >= REPEATED_FAILURES else logging.WARNING
@@ -174,16 +171,6 @@ def _load() -> dict | None:
             log.info("planner export recovered after %d in a row", _failures)
         _failures = 0
     return data
-
-
-def view() -> str:
-    """The planner screen the export asks for; "daily" without a usable one.
-    Never raises, and is silent: the render that follows logs any problem."""
-    try:
-        data = _read()
-    except (OSError, ValueError):
-        return "daily"   # deliberate: the render logs it (see _load)
-    return data["view"] if data else "daily"
 
 
 def _stale(data: dict, today: date, now: datetime | None) -> str | None:
@@ -215,13 +202,23 @@ def get_planner(today: date, now: datetime | None = None) -> dict:
             "example": False, "example_events": True, "stale": _stale(data, today, now)}
 
 
-def get_bingo(today: date, now: datetime | None = None) -> dict:
-    """The bingo screen's card: {title, owner (tag), size, squares: size x
-    size {row, col, summary, done} in reading order, example, stale}."""
-    data = _load()
+def card_id(owner: str, size: int) -> str:
+    """The export's id for an owner's card of a size: "<owner>-<size>"."""
+    return f"{owner}-{size}"
+
+
+def get_bingo(today: date, owner: str, size: int, now: datetime | None = None) -> dict:
+    """The bingo screen's card, the pane's choice of `owner` (a key of
+    OWNER_TAGS) and `size` (SIZES): {title, owner (tag), size, squares: size
+    x size {row, col, summary, done} in reading order, example, stale}.
+    Without a usable export, or one without that card, the stub's example
+    card in the chosen size and owner."""
+    want = card_id(owner, size)
+    data = _load(card=want)
     if data is None:
-        return {**planner_stub.get_bingo(), "stale": None}
-    card = next(c for c in data["cards"] if c["id"] == data["bingo_card"])
+        return {**planner_stub.get_bingo(size), "owner": OWNER_TAGS[owner],
+                "title": owner.capitalize(), "stale": None}
+    card = next(c for c in data["cards"] if c["id"] == want)
     squares = sorted(({"row": s["row"], "col": s["col"], "summary": s["summary"],
                        "done": s["done"]} for s in card["squares"]),
                      key=lambda s: (s["row"], s["col"]))

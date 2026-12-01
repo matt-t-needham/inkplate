@@ -189,6 +189,34 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 34. The pane chooses the bingo card; planner export v3 (2026-12-01)
+The planner site no longer says what the Inkplate shows: the Inkplate's
+own pane decides. The export moved to `schema_version` 3, which is v2
+without the top-level `view` and `bingo_card`; the panel reads only v3
+(a v2 file is unusable, stub + log, §31), so the two deploy together.
+
+- **Pane.** The screen switcher is Dashboard / Daily / Bingo. The
+  "Planner" choice, which drew whatever the export's `view` asked for
+  (§31), is gone, and with it `screens.drawn_screen` and meta's `drawn`.
+  While Bingo is the screen, the pane shows a card picker: one row of
+  segmented buttons for whose card (Matt, Kass, Together, Jeremy,
+  Krista) and one for its size (3x3, 4x4, 5x5), selected like the screen
+  buttons.
+- **Config.** `bingo_owner` (one of the five) and `bingo_size` (3, 4 or 5,
+  an int) in `config.json`, default Matt's 4x4. The API refuses anything
+  else; a bad value on disk falls back to the default with a warning.
+  The renderer records the card as `bingo_card` in `meta.json` while the
+  screen is bingo (null otherwise), and `ensure_fresh` treats a new
+  choice like a screen change.
+- **Old config.** A saved `screen: "planner"` loads as `daily`: that is
+  what it drew without an export or a bingo view, and the household
+  hung it for the todos.
+- **A card the export lacks** (the planner normally writes all fifteen)
+  is unusable data like any other: a logged warning, escalating as §31,
+  and the stub's example card in the chosen owner and size, labelled
+  "Example data". The stub's cards are the top-left 3x3, 4x4 or 5x5 of
+  one made-up 5x5.
+
 ## 33. Planner export v2: five card owners, three card sizes (2026-11-30)
 The planner's export moved to `schema_version` 2, and the panel reads only
 v2. A v1 file is unusable (stub + log, §31): the two deploy together.
@@ -315,7 +343,7 @@ mapping and validation rules) and never reads the planner's database.
   constants. Denser stipple read as a filled disc and crowded the text;
   sparser read as pink. Rendering undithered (nearest colour) was tried
   and rejected: the stipple is pure ink, so Floyd-Steinberg keeps it.
-- **The pane's third choice, Planner,** draws whichever screen the
+- **(Superseded by §34.) The pane's third choice, Planner,** draws whichever screen the
   export's `view` asks for (daily without an export).
   `screens.drawn_screen` resolves it; the renderer records the result as
   `drawn` in `meta.json`, and `ensure_fresh` treats a change of it like a

@@ -24,8 +24,7 @@ def _make_card(owner: str, n: int) -> dict:
 
 def _export(**over) -> dict:
     cards = [_make_card(o, n) for o in planner_source.OWNER_TAGS for n in planner_source.SIZES]
-    return {"schema_version": 2, "generated_at": GENERATED.isoformat(),
-            "view": "daily", "bingo_card": "kass-4", "cards": cards,
+    return {"schema_version": 3, "generated_at": GENERATED.isoformat(), "cards": cards,
             "next_up": {"matt": {"id": "t1", "text": "Sort the shed"}, "kass": None,
                         "together": {"id": "t2", "text": "Book a table"}},
             "completed": [], "calendar": []} | over
@@ -88,44 +87,45 @@ def test_offline_marker_from_exactly_twice_the_cadence(export, los_angeles):
 def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, caplog):
     caplog.set_level(logging.WARNING, logger="inkplate.planner")
     today = date(2026, 11, 23)
-    export(schema_version=1)
+    export(schema_version=2)
     levels = []
     for _ in range(3):
         p = planner_source.get_planner(today)
         assert p["example"] is True and p["stale"] is None
         levels.append(caplog.records[-1].levelname)
     assert levels == ["WARNING", "WARNING", "ERROR"]
-    assert planner_source.get_bingo(today)["example"] is True
-    # A wrong-typed value (unhashable, so a bare membership test would raise
-    # TypeError) is the same logged fallback, and view() doesn't raise.
-    export(bingo_card=["matt-4"])
-    assert planner_source.get_bingo(today)["example"] is True
-    assert planner_source.view() == "daily"
+    assert planner_source.get_bingo(today, "matt", 4)["example"] is True
 
 
-def test_planner_screen_follows_the_exports_view(data_dir, fake_data, export):
-    """A flip of the view re-renders at the next wake, not the next slot,
-    and the device is told to redraw."""
+def test_the_panes_card_choice_is_the_card_drawn(data_dir, fake_data, export, monkeypatch):
+    """The bingo screen draws the owner and size chosen on the pane, and a
+    new choice re-renders at the next wake, not the next slot, and tells
+    the device to redraw. Jeremy's 5x5 has an empty square."""
     import renderer
-    import state
-    export(view="daily")
-    state.update_config(screen="planner")
-    m1 = renderer.ensure_fresh()
-    assert m1["drawn"] == "daily"
-    assert renderer.ensure_fresh()["rendered_at"] == m1["rendered_at"]
-    export(view="bingo")
-    m2 = renderer.ensure_fresh()
-    assert (m2["screen"], m2["drawn"]) == ("planner", "bingo")
-    assert m2["image_version"] == m1["image_version"] + 1
-
-
-def test_a_5x5_card_with_an_empty_square_draws_from_the_export(export):
     import screens
-    export(view="bingo", bingo_card="jeremy-5")
-    card = planner_source.get_bingo(date(2026, 11, 23), now=GENERATED)
+    import state
+    drawn = []
+    real = screens._bingo
+    monkeypatch.setattr(screens, "_bingo", lambda w, h, card: drawn.append(card) or real(w, h, card))
+    export()
+    state.update_config(screen="bingo", bingo_owner="kass", bingo_size=3)
+    m1 = renderer.ensure_fresh()
+    assert renderer.ensure_fresh()["rendered_at"] == m1["rendered_at"]
+    state.update_config(bingo_owner="jeremy", bingo_size=5)
+    m2 = renderer.ensure_fresh()
+    assert (m1["bingo_card"], m2["bingo_card"]) == ("kass-3", "jeremy-5")
+    assert m2["image_version"] == m1["image_version"] + 1
+    assert [(c["example"], c["owner"], c["size"], len(c["squares"])) for c in drawn] == \
+        [(False, "k", 3, 9), (False, "j", 5, 25)]
+
+
+def test_a_card_missing_from_the_export_is_the_stubs_in_the_chosen_shape(export, caplog):
+    caplog.set_level(logging.WARNING, logger="inkplate.planner")
+    export(cards=[c for c in _export()["cards"] if c["id"] != "krista-3"])
+    card = planner_source.get_bingo(date(2026, 11, 23), "krista", 3)
     assert (card["example"], card["owner"], card["size"], len(card["squares"])) == \
-        (False, "j", 5, 25)
-    assert screens.bingo(1200, 1600).size == (1200, 1600)
+        (True, "kr", 3, 9)
+    assert "cards has no krista-3" in caplog.records[-1].getMessage()
 
 
 @pytest.mark.parametrize("bad", ["count", "empty_done"])
@@ -138,5 +138,5 @@ def test_a_malformed_card_falls_back_to_the_stub(export, bad):
     else:
         card["squares"][-1]["done"] = True
     cards = [c for c in _export()["cards"] if c["id"] != "kass-5"] + [card]
-    export(cards=cards, bingo_card="matt-3")
-    assert planner_source.get_bingo(date(2026, 11, 23))["example"] is True
+    export(cards=cards)
+    assert planner_source.get_bingo(date(2026, 11, 23), "matt", 3)["example"] is True

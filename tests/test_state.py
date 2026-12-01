@@ -28,6 +28,14 @@ def test_unknown_screen_rejected(data_dir):
         state.update_config(screen="nope")
 
 
+def test_the_retired_planner_screen_migrates_to_daily(data_dir):
+    """"planner" followed the export's view, which export v3 dropped; its
+    nearest is the daily screen, not the generic fallback (dashboard)."""
+    data_dir.mkdir(parents=True)
+    (data_dir / "config.json").write_text(json.dumps({"screen": "planner"}))
+    assert state.load_config()["screen"] == "daily"
+
+
 def test_corrupt_config_falls_back(data_dir):
     data_dir.mkdir(parents=True)
     (data_dir / "config.json").write_text("{not json")

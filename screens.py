@@ -12,9 +12,8 @@ Screens:
                     portrait layout when taller than wide
 - daily           — this week's calendar and the todo list beside the daily
                     animal (todos from the planner; example events)
-- planner         — the daily screen or the bingo card, as the planner's
-                    export asks
-- bingo           — the planner's chosen bingo card (3x3, 4x4 or 5x5)
+- bingo           — the bingo card chosen on the pane (config bingo_owner,
+                    bingo_size: 3x3, 4x4 or 5x5) from the planner's export
 - placeholder     — proves the whole pipeline end to end
 - palette_test    — six solid color bands; verifies color mapping on the panel
 - dither_test     — gradients; judges dither quality
@@ -433,10 +432,9 @@ def panel_layout(cfg: dict, size: tuple[int, int]) -> str | None:
     """The art layout the panel draws at this frame size: the daily screen's
     own, else the dashboard's — landscape, or the configured portrait
     layout. None for the portrait daily screen, whose print is shown whole
-    and can't be placed, and for bingo (no print); "planner" is resolved
-    first."""
+    and can't be placed, and for bingo (no print)."""
     width, height = size
-    screen = drawn_screen(cfg.get("screen"))
+    screen = cfg.get("screen")
     if screen == "daily":
         return DAILY_LAYOUT if width >= height else None
     if screen == "bingo":
@@ -2257,8 +2255,8 @@ def _draw_twine(img: Image.Image, holes, joined: bool, cards_bottom: int,
 
 
 # ── bingo ─────────────────────────────────────────────────────────────────────
-# One of the planner's bingo cards, the one its `bingo_card` names: 3x3,
-# 4x4 or 5x5 (DECISIONS §31, §33). A done square gets a "dobber": a
+# One of the planner's bingo cards, the one chosen on the pane: 3x3, 4x4
+# or 5x5 (DECISIONS §31, §33, §34). A done square gets a "dobber": a
 # stippled disc with a solid rim in one ink, the summary still legible
 # over it.
 
@@ -2339,9 +2337,12 @@ def _fit_summary(d: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int, Y,
 
 
 def bingo(width: int, height: int) -> Image.Image:
-    """The planner's chosen bingo card (planner_source.get_bingo; the stub's
-    example card, labelled, without an export)."""
-    return _bingo(width, height, planner_source.get_bingo(date.today()))
+    """The bingo card chosen on the pane (planner_source.get_bingo; the
+    stub's example card, labelled, without an export or that card)."""
+    import state
+    cfg = state.load_config()
+    return _bingo(width, height, planner_source.get_bingo(
+        date.today(), cfg["bingo_owner"], cfg["bingo_size"]))
 
 
 def _bingo(width: int, height: int, card: dict) -> Image.Image:
@@ -2396,20 +2397,6 @@ def _bingo(width: int, height: int, card: dict) -> Image.Image:
             d.text((cx, cy + (i - (len(lines) - 1) / 2) * lh), ln, font=f, fill=BLACK,
                    anchor="mm", **halo)
     return img
-
-
-# ── planner ───────────────────────────────────────────────────────────────────
-# The pane's "Planner" choice: whichever planner screen the export's `view`
-# asks for (daily without one).
-
-def drawn_screen(screen: str | None) -> str | None:
-    """The screen actually drawn for a configured one: "planner" becomes the
-    export's view, anything else is itself."""
-    return planner_source.view() if screen == "planner" else screen
-
-
-def planner(width: int, height: int) -> Image.Image:
-    return SCREENS[drawn_screen("planner")](width, height)
 
 
 def placeholder(width: int, height: int) -> Image.Image:
@@ -2503,7 +2490,6 @@ def alignment(width: int, height: int) -> Image.Image:
 SCREENS = {
     "dashboard": dashboard,
     "daily": daily,
-    "planner": planner,
     "bingo": bingo,
     "placeholder": placeholder,
     "palette_test": palette_test,
