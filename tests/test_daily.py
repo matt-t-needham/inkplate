@@ -11,13 +11,14 @@ def test_week_runs_monday_to_sunday_and_turns_over_on_monday():
     assert screens._week(monday)[0] == monday
 
 
-def test_list_takes_two_open_per_owner_then_three_newest_done():
-    open_ = [{"owner": o, "title": f"{o}{i}"} for o in ("mk", "k", "m") for i in range(5)]
+def test_list_takes_six_open_interleaved_by_owner_then_three_newest_done():
+    open_ = [{"owner": o, "title": f"{o}{i}"} for o in ("kr", "j", "mk", "k", "m")
+             for i in range(5)]
     done = [{"owner": "m", "title": f"d{i}", "date": f"2026-11-{10 + i:02d}"} for i in range(5)]
     rows = screens._todo_rows({"open": open_, "done": done})
     assert [(t["title"], d) for t, d in rows] == [
-        ("m0", False), ("k0", False), ("mk0", False),
-        ("m1", False), ("k1", False), ("mk1", False),
+        ("m0", False), ("k0", False), ("mk0", False), ("j0", False), ("kr0", False),
+        ("m1", False),
         ("d4", True), ("d3", True), ("d2", True)]
 
 

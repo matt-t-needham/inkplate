@@ -14,23 +14,32 @@ import planner_source
 GENERATED = datetime(2026, 11, 24, 4, 0, tzinfo=timezone.utc)   # 20:00 on the 23rd, LA
 
 
-def _make_card(card_id: str, owner: str, n: int, name: str = "Goals") -> dict:
+def _make_card(card_id: str, owner: str, n: int, name: str = "Goals",
+               as_todos: bool = False) -> dict:
     """A size x size card, its first three squares done and its last empty."""
-    return {"id": card_id, "owner": owner, "name": name, "size": n,
+    return {"id": card_id, "owner": owner, "name": name, "size": n, "as_todos": as_todos,
             "squares": [{"row": i // n, "col": i % n,
                          "summary": f"Square {i}" if i < n * n - 1 else "",
                          "done": i < 3, "done_at": None} for i in range(n * n)]}
 
 
-# People make cards: some have several, Together and Jeremy have none.
+# People make cards: some have several, Together has none.
 CARDS = [_make_card("c1", "kass", 3, "Garden"), _make_card("c2", "kass", 5, "Year list"),
-         _make_card("c-3_x", "krista", 4, "Trips"), _make_card("c4", "matt", 4, "Skills")]
+         _make_card("c-3_x", "krista", 4, "Trips"), _make_card("c4", "matt", 4, "Skills"),
+         _make_card("c5", "jeremy", 3, "Music", as_todos=True)]
+
+
+def _next_square(card: str, text: str = "Square 3") -> dict:
+    return {"kind": "square", "id": f"{card}:1:0", "card": card, "card_name": "Music",
+            "text": text}
 
 
 def _export(**over) -> dict:
-    return {"schema_version": 3, "generated_at": GENERATED.isoformat(), "cards": CARDS,
-            "next_up": {"matt": {"id": "t1", "text": "Sort the shed"}, "kass": None,
-                        "together": {"id": "t2", "text": "Book a table"}},
+    return {"schema_version": 4, "generated_at": GENERATED.isoformat(), "cards": CARDS,
+            "next_up": {"matt": {"kind": "todo", "id": "t1", "text": "Sort the shed"},
+                        "kass": None,
+                        "together": {"kind": "todo", "id": "t2", "text": "Book a table"},
+                        "jeremy": _next_square("c5", "Learn three chords"), "krista": None},
             "completed": [], "calendar": []} | over
 
 
@@ -61,8 +70,9 @@ def los_angeles():
 
 
 def test_export_maps_to_the_daily_screen_with_local_done_dates(export, los_angeles):
-    """Next-up items in M, K, MK order (a null owner skipped); a done_at
-    after UTC midnight but before LA midnight is still the LA day before."""
+    """Next-up items in M, K, MK, J, KR order (a null owner skipped; a
+    card's square is Jeremy's, by its text alone); a done_at after UTC
+    midnight but before LA midnight is still the LA day before."""
     export(completed=[
         {"kind": "todo", "id": "t9", "owner": "together", "text": "Late one",
          "done_at": "2026-11-24T07:59:59.000000Z"},          # 23:59:59 on the 23rd, LA
@@ -72,10 +82,30 @@ def test_export_maps_to_the_daily_screen_with_local_done_dates(export, los_angel
          "done_at": "2026-11-24T08:00:00.000000Z"}])                   # 00:00 on the 24th
     p = planner_source.get_planner(date(2026, 11, 23), now=GENERATED)
     assert p["todos"]["open"] == [{"owner": "m", "title": "Sort the shed"},
-                                  {"owner": "mk", "title": "Book a table"}]
+                                  {"owner": "mk", "title": "Book a table"},
+                                  {"owner": "j", "title": "Learn three chords"}]
     assert [(t["owner"], t["date"]) for t in p["todos"]["done"]] == [
         ("mk", "2026-11-23"), ("kr", "2026-11-24")]
     assert (p["example"], p["example_events"], p["stale"]) == (False, True, None)
+
+
+def test_jeremys_square_as_next_up_is_a_j_row_on_the_daily_screen(export, monkeypatch):
+    """J owns no todos, but his card's square counts as one: the list draws
+    it with his tag at full strength (the example events have no J)."""
+    import screens
+    export()
+    tags = []
+    real = screens._owner_tag
+
+    def spy(d, x, y, w, h, owner, font, outline=3, faded=False):
+        tags.append((owner, faded))
+        real(d, x, y, w, h, owner, font, outline, faded)
+    monkeypatch.setattr(screens, "_owner_tag", spy)
+    today = date(2026, 11, 23)
+    for size in ((1200, 1600), (1600, 1200)):
+        tags.clear()
+        screens._daily(*size, None, planner_source.get_planner(today, now=GENERATED), today)
+        assert ("j", False) in tags, size
 
 
 def test_offline_marker_from_exactly_twice_the_cadence(export, los_angeles):
@@ -92,7 +122,7 @@ def test_offline_marker_from_exactly_twice_the_cadence(export, los_angeles):
 def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, caplog):
     caplog.set_level(logging.WARNING, logger="inkplate.planner")
     today = date(2026, 11, 23)
-    export(schema_version=2)
+    export(schema_version=3)
     levels = []
     for _ in range(3):
         p = planner_source.get_planner(today)
@@ -143,7 +173,9 @@ def _square_done(card: str, owner: str) -> dict:
 
 
 @pytest.mark.parametrize("bad", ["count", "empty_done", "duplicate_id", "bad_id", "no_name",
-                                 "square_unknown_card", "square_other_owners_card"])
+                                 "no_as_todos", "square_unknown_card",
+                                 "square_other_owners_card", "next_square_unknown_card",
+                                 "next_todo_for_jeremy", "next_up_missing_owner"])
 def test_a_malformed_export_falls_back_to_the_stub(export, bad):
     """Any of these makes the whole export unusable, not just that card."""
     cards = [dict(c) for c in CARDS]
@@ -159,6 +191,17 @@ def test_a_malformed_export_falls_back_to_the_stub(export, bad):
         cards[1]["id"] = "c 2"
     elif bad == "no_name":
         cards[1]["name"] = "  "
+    elif bad == "no_as_todos":
+        del cards[1]["as_todos"]
+    elif bad.startswith("next"):
+        next_up = dict(_export()["next_up"])
+        if bad == "next_square_unknown_card":
+            next_up["jeremy"] = _next_square("c9")
+        elif bad == "next_todo_for_jeremy":
+            next_up["jeremy"] = {"kind": "todo", "id": "t3", "text": "Not his"}
+        else:
+            del next_up["krista"]
+        over["next_up"] = next_up
     elif bad == "square_unknown_card":
         over["completed"] = [_square_done("c9", "kass")]
     else:
@@ -174,8 +217,8 @@ def test_the_panes_card_list(export):
     cards, problem = planner_source.list_cards()
     assert problem is None
     assert cards[2] == {"id": "c-3_x", "owner": "krista", "name": "Trips", "size": 4}
-    assert [c["id"] for c in cards] == ["c1", "c2", "c-3_x", "c4"]
-    export(schema_version=2)
+    assert [c["id"] for c in cards] == ["c1", "c2", "c-3_x", "c4", "c5"]
+    export(schema_version=3)
     cards, problem = planner_source.list_cards()
     assert cards == [] and "schema_version" in problem
     assert planner_source._failures == 0

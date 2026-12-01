@@ -189,6 +189,48 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 36. Cards as todos, long text; planner export v4 (2026-12-01)
+Matt's decisions on the planner: a square's text is no longer two words
+or 24 characters but up to 200 characters on one line, and a card's name
+up to 200. Each card has an "as todos" toggle: when on, its open squares
+with text count as todos for the card's owner, Jeremy and Krista
+included, though they own no real todos. The export moved to
+`schema_version` 4 and the panel reads only v4 (a v3 file is unusable,
+stub + log, §31), so the two deploy together.
+
+- **Export v4** is v3 (§35) with: cards carry a required `as_todos`
+  (true or false); `next_up` has all five owner keys, each null or
+  `{kind: "todo" | "square", id, text}`. A square item also names its
+  `card`, which must be in `cards` with that owner, and `card_name`. A
+  todo item is only for matt, kass or together. A missing owner key, a
+  todo for Jeremy or Krista, or a square naming another owner's or an
+  unknown card is an unusable export. Not checked: that the named card
+  has `as_todos` on (the planner decides what is next), and `id`, which
+  the panel never uses.
+- **Daily list.** Open rows now come from all five owners, M, K, MK, J,
+  KR, one each from the export. A square's row is its text alone,
+  without its card's name, so rows stay short; a long one is cut with an
+  ellipsis like any title. The list still interleaves up to two per
+  owner (the stub has a second M) but shows at most `DAILY_OPEN_MAX` (6)
+  open rows, so the portrait list is never taller than before and never
+  climbs into the polaroids.
+- **Long summaries on the card.** A summary wraps to as many lines as
+  fit its cell (`BINGO_PAD` inside the rules), at the largest size in the
+  card size's `BINGO_TEXT_PX` range that holds it, shrinking to the
+  floor; at the floor the most lines that fit are filled and the last is
+  cut with an ellipsis after a whole word. A done summary wraps inside
+  its dobber: each line is at most the chord at its outer edge within
+  `BINGO_TEXT_IN_DISC` of the radius, so the block is lens-shaped rather
+  than the old rectangle, and a line whose first word wouldn't fit there
+  is dropped rather than cut mid-word. The two-word, word-per-line rule
+  in the disc (§31) and every short summary's size are unchanged. At the
+  floor a long done summary in a 5x5 is small (18 px over the stipple,
+  with its white halo) but reads; it shows its first 30-60 characters.
+- **Card names** were already cut with an ellipsis to the header row
+  (§35); a 90-character name was checked in both orientations.
+- **Stub.** The example list has an open row for each of the five
+  owners, and the example card has one long summary so the wrap shows.
+
 ## 35. Person-made bingo cards, picked by person then name (2026-12-01)
 Matt's decision on the planner: cards are no longer the fixed fifteen
 `<owner>-<size>`. People make cards with a **name** and a fixed **size**
@@ -262,7 +304,8 @@ v2. A v1 file is unusable (stub + log, §31): the two deploy together.
 - **Owners.** Jeremy (`jeremy`, tag J) and Krista (`krista`, tag KR) join
   Matt, Kass and Together. They own bingo cards but never todos, so
   `next_up` and todo items stay matt/kass/together, and the daily list's
-  open rows stay M, K, MK. Their done squares do reach the daily list's
+  open rows stay M, K, MK. (Open rows superseded by §36: a card's squares
+  can be anyone's todos.) Their done squares do reach the daily list's
   done rows, so the tags are drawn there too.
 - **Sizes.** Each owner has a 3x3, 4x4 and 5x5 card (15). A card's id is
   `<owner>-<size>`, and `bingo_card` names one. Validation: size is 3, 4
