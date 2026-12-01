@@ -100,7 +100,7 @@ def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, c
 def test_the_panes_card_choice_is_the_card_drawn(data_dir, fake_data, export, monkeypatch):
     """The bingo screen draws the owner and size chosen on the pane, and a
     new choice re-renders at the next wake, not the next slot, and tells
-    the device to redraw. Jeremy's 5x5 has an empty square."""
+    the device to redraw."""
     import renderer
     import screens
     import state

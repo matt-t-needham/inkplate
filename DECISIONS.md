@@ -334,7 +334,7 @@ mapping and validation rules) and never reads the planner's database.
   since HH:MM" beside an outlined triangle with "!": a shape and words,
   never colour alone. The time is the export's own `generated_at`, never
   the render's, so the frame doesn't change render to render (§6).
-- **`bingo` screen.** The card the planner's `bingo_card` names, in the
+- **(Superseded by §34.) `bingo` screen.** The card the planner's `bingo_card` names, in the
   daily screen's manner (Michroma, regular weight, hairline grid, the
   owner's outline tag, "n / 16"). A done square gets a dobber, a stippled
   disc with a solid rim: the disc is the signal, red only its ink. Done
