@@ -189,6 +189,35 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 33. Planner export v2: five card owners, three card sizes (2026-11-30)
+The planner's export moved to `schema_version` 2, and the panel reads only
+v2. A v1 file is unusable (stub + log, §31): the two deploy together.
+
+- **Owners.** Jeremy (`jeremy`, tag J) and Krista (`krista`, tag KR) join
+  Matt, Kass and Together. They own bingo cards but never todos, so
+  `next_up` and todo items stay matt/kass/together, and the daily list's
+  open rows stay M, K, MK. Their done squares do reach the daily list's
+  done rows, so the tags are drawn there too.
+- **Sizes.** Each owner has a 3x3, 4x4 and 5x5 card (15). A card's id is
+  `<owner>-<size>`, and `bingo_card` names one. Validation: size is 3, 4
+  or 5; the id matches owner and size; exactly size² squares, one per cell;
+  an empty square (summary "") is allowed but can't be done; a completed
+  square's `card` is one of its owner's cards.
+- **Drawing.** The grid is size x size between the same margins. Padding
+  and the type range scale per size (`BINGO_PAD`, `BINGO_TEXT_PX`). A
+  landscape 5x5's cells are short (about 300 x 190), so its dobber is a
+  little fuller (0.47 of the short side, not 0.44) and its floor 18 px,
+  not 20: that keeps a done one-word summary like "Photography" inside the
+  disc, which 20 px over-ran onto the rim. An empty square is an empty
+  cell.
+- **Tag colours.** Of the six inks, blue, red and yellow were taken; green
+  and black were left. J is green and KR is black. KR shares a letter with
+  K (red), and red against green is the pair Matt can't tell apart, so KR
+  takes black, which differs from every other tag in lightness. J against
+  K is then the one red/green pair, and its letters differ. Both stay
+  outline boxes with a black letter. Green and black hold a thin line, so
+  neither gets yellow's black outer edge.
+
 ## 32. A photo from Immich under the print (2026-11-23)
 The portrait daily view hangs a second polaroid on the same twine: one
 photo a day from the household's Immich, under the animal print, per the

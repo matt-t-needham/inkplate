@@ -63,22 +63,22 @@ def get_planner(today: date) -> dict:
             "example": True}
 
 
-# A made-up bingo card for the bingo screen: 16 squares in reading order,
-# one or two words each (the planner refuses more), "x" = done (a full
-# second row among them, so a line shows).
+# A made-up 4x4 bingo card for the bingo screen: 16 squares in reading
+# order, one or two words each (the planner refuses more), "x" = done (a
+# full second row among them, so a line shows), "" = an empty square.
 _BINGO = [
     ("Run 10k", ""), ("Bake bread", "x"), ("Sea swim", ""), ("Ukulele", ""),
     ("Fix bike", "x"), ("Plant bulbs", "x"), ("Museum day", "x"), ("Camp out", "x"),
     ("Read books", ""), ("Make pasta", ""), ("Try climbing", "x"), ("Write letters", ""),
-    ("Live gig", ""), ("Hike peak", ""), ("Volunteer", ""), ("New recipe", ""),
+    ("Live gig", ""), ("Hike peak", ""), ("", ""), ("New recipe", ""),
 ]
 
 
 def get_bingo() -> dict:
-    """{"title", "owner" (tag), "squares": [{row, col, summary, done}] in
-    reading order, "example": True}: the shape planner_source.get_bingo
-    returns from the real export."""
-    return {"title": "Together", "owner": "mk",
+    """{"title", "owner" (tag), "size", "squares": [{row, col, summary,
+    done}] in reading order, "example": True}: the shape
+    planner_source.get_bingo returns from the real export."""
+    return {"title": "Together", "owner": "mk", "size": 4,
             "squares": [{"row": i // 4, "col": i % 4, "summary": s, "done": d == "x"}
                         for i, (s, d) in enumerate(_BINGO)],
             "example": True}
