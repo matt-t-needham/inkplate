@@ -14,18 +14,21 @@ import planner_source
 GENERATED = datetime(2026, 11, 24, 4, 0, tzinfo=timezone.utc)   # 20:00 on the 23rd, LA
 
 
-def _make_card(owner: str, n: int) -> dict:
+def _make_card(card_id: str, owner: str, n: int, name: str = "Goals") -> dict:
     """A size x size card, its first three squares done and its last empty."""
-    return {"id": f"{owner}-{n}", "owner": owner, "size": n, "title": owner.capitalize(),
+    return {"id": card_id, "owner": owner, "name": name, "size": n,
             "squares": [{"row": i // n, "col": i % n,
                          "summary": f"Square {i}" if i < n * n - 1 else "",
                          "done": i < 3, "done_at": None} for i in range(n * n)]}
 
 
+# People make cards: some have several, Together and Jeremy have none.
+CARDS = [_make_card("c1", "kass", 3, "Garden"), _make_card("c2", "kass", 5, "Year list"),
+         _make_card("c-3_x", "krista", 4, "Trips"), _make_card("c4", "matt", 4, "Skills")]
+
+
 def _export(**over) -> dict:
-    cards = [_make_card(o, n) for o in planner_source.OWNER_TAGS for n in planner_source.SIZES]
-    return {"schema_version": 2, "generated_at": GENERATED.isoformat(),
-            "view": "daily", "bingo_card": "kass-4", "cards": cards,
+    return {"schema_version": 3, "generated_at": GENERATED.isoformat(), "cards": CARDS,
             "next_up": {"matt": {"id": "t1", "text": "Sort the shed"}, "kass": None,
                         "together": {"id": "t2", "text": "Book a table"}},
             "completed": [], "calendar": []} | over
@@ -63,7 +66,8 @@ def test_export_maps_to_the_daily_screen_with_local_done_dates(export, los_angel
     export(completed=[
         {"kind": "todo", "id": "t9", "owner": "together", "text": "Late one",
          "done_at": "2026-11-24T07:59:59.000000Z"},          # 23:59:59 on the 23rd, LA
-        {"kind": "square", "id": "krista-3:0:0", "owner": "krista", "card": "krista-3",
+        {"kind": "square", "id": "c-3_x:0:0", "owner": "krista", "card": "c-3_x",
+         "card_name": "Trips",
          "text": "Square 0", "row": 0, "col": 0,
          "done_at": "2026-11-24T08:00:00.000000Z"}])                   # 00:00 on the 24th
     p = planner_source.get_planner(date(2026, 11, 23), now=GENERATED)
@@ -88,55 +92,90 @@ def test_offline_marker_from_exactly_twice_the_cadence(export, los_angeles):
 def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, caplog):
     caplog.set_level(logging.WARNING, logger="inkplate.planner")
     today = date(2026, 11, 23)
-    export(schema_version=1)
+    export(schema_version=2)
     levels = []
     for _ in range(3):
         p = planner_source.get_planner(today)
         assert p["example"] is True and p["stale"] is None
         levels.append(caplog.records[-1].levelname)
     assert levels == ["WARNING", "WARNING", "ERROR"]
-    assert planner_source.get_bingo(today)["example"] is True
-    # A wrong-typed value (unhashable, so a bare membership test would raise
-    # TypeError) is the same logged fallback, and view() doesn't raise.
-    export(bingo_card=["matt-4"])
-    assert planner_source.get_bingo(today)["example"] is True
-    assert planner_source.view() == "daily"
+    assert planner_source.get_bingo(today, "c4")["example"] is True
 
 
-def test_planner_screen_follows_the_exports_view(data_dir, fake_data, export):
-    """A flip of the view re-renders at the next wake, not the next slot,
-    and the device is told to redraw."""
+def test_the_panes_card_choice_is_the_card_drawn(data_dir, fake_data, export, monkeypatch):
+    """The bingo screen draws the card chosen on the pane by id, and a new
+    choice re-renders at the next wake, not the next slot, and tells the
+    device to redraw."""
     import renderer
-    import state
-    export(view="daily")
-    state.update_config(screen="planner")
-    m1 = renderer.ensure_fresh()
-    assert m1["drawn"] == "daily"
-    assert renderer.ensure_fresh()["rendered_at"] == m1["rendered_at"]
-    export(view="bingo")
-    m2 = renderer.ensure_fresh()
-    assert (m2["screen"], m2["drawn"]) == ("planner", "bingo")
-    assert m2["image_version"] == m1["image_version"] + 1
-
-
-def test_a_5x5_card_with_an_empty_square_draws_from_the_export(export):
     import screens
-    export(view="bingo", bingo_card="jeremy-5")
-    card = planner_source.get_bingo(date(2026, 11, 23), now=GENERATED)
-    assert (card["example"], card["owner"], card["size"], len(card["squares"])) == \
-        (False, "j", 5, 25)
-    assert screens.bingo(1200, 1600).size == (1200, 1600)
+    import state
+    drawn = []
+    real = screens._bingo
+    monkeypatch.setattr(screens, "_bingo", lambda w, h, card: drawn.append(card) or real(w, h, card))
+    export()
+    state.update_config(screen="bingo", bingo_card="c1")
+    m1 = renderer.ensure_fresh()
+    assert renderer.ensure_fresh()["rendered_at"] == m1["rendered_at"]
+    state.update_config(bingo_card="c2")
+    m2 = renderer.ensure_fresh()
+    assert (m1["bingo_card"], m2["bingo_card"]) == ("c1", "c2")
+    assert m2["image_version"] == m1["image_version"] + 1
+    assert [(c["example"], c["title"], c["owner"], c["size"], len(c["squares"]))
+            for c in drawn] == [(False, "Garden", "k", 3, 9), (False, "Year list", "k", 5, 25)]
 
 
-@pytest.mark.parametrize("bad", ["count", "empty_done"])
-def test_a_malformed_card_falls_back_to_the_stub(export, bad):
-    """A 5x5 card with a 4x4's sixteen squares, or an empty square that is
-    done: the whole export is unusable, not just that card."""
-    card = _make_card("kass", 5)
+def test_a_missing_card_is_the_example_and_only_a_missing_choice_logs(export, caplog):
+    caplog.set_level(logging.WARNING, logger="inkplate.planner")
+    export()
+    today = date(2026, 11, 23)
+    card = planner_source.get_bingo(today, None)
+    assert (card["example"], card["title"]) == (True, "Example card")
+    assert not caplog.records
+    card = planner_source.get_bingo(today, "gone")
+    assert (card["example"], card["title"]) == (True, "Example card")
+    assert "cards has no gone" in caplog.records[-1].getMessage()
+
+
+def _square_done(card: str, owner: str) -> dict:
+    return {"kind": "square", "id": f"{card}:0:0", "owner": owner, "card": card,
+            "card_name": "Garden", "text": "Square 0", "row": 0, "col": 0,
+            "done_at": "2026-11-24T01:00:00Z"}
+
+
+@pytest.mark.parametrize("bad", ["count", "empty_done", "duplicate_id", "bad_id", "no_name",
+                                 "square_unknown_card", "square_other_owners_card"])
+def test_a_malformed_export_falls_back_to_the_stub(export, bad):
+    """Any of these makes the whole export unusable, not just that card."""
+    cards = [dict(c) for c in CARDS]
+    over = {}
     if bad == "count":
-        card["squares"] = _make_card("kass", 4)["squares"]
+        cards[1]["squares"] = _make_card("x", "kass", 4)["squares"]   # a 5x5 with 16
+    elif bad == "empty_done":
+        cards[1]["squares"] = [dict(sq) for sq in cards[1]["squares"]]
+        cards[1]["squares"][-1]["done"] = True
+    elif bad == "duplicate_id":
+        cards[1]["id"] = "c1"
+    elif bad == "bad_id":
+        cards[1]["id"] = "c 2"
+    elif bad == "no_name":
+        cards[1]["name"] = "  "
+    elif bad == "square_unknown_card":
+        over["completed"] = [_square_done("c9", "kass")]
     else:
-        card["squares"][-1]["done"] = True
-    cards = [c for c in _export()["cards"] if c["id"] != "kass-5"] + [card]
-    export(cards=cards, bingo_card="matt-3")
-    assert planner_source.get_bingo(date(2026, 11, 23))["example"] is True
+        over["completed"] = [_square_done("c1", "matt")]
+    export(cards=cards, **over)
+    assert planner_source.get_bingo(date(2026, 11, 23), "c4")["example"] is True
+
+
+def test_the_panes_card_list(export):
+    """The pane lists every card; an unusable export lists none and says
+    why, without counting towards the render's failure run."""
+    export()
+    cards, problem = planner_source.list_cards()
+    assert problem is None
+    assert cards[2] == {"id": "c-3_x", "owner": "krista", "name": "Trips", "size": 4}
+    assert [c["id"] for c in cards] == ["c1", "c2", "c-3_x", "c4"]
+    export(schema_version=2)
+    cards, problem = planner_source.list_cards()
+    assert cards == [] and "schema_version" in problem
+    assert planner_source._failures == 0

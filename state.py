@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import config
+import planner_source
 import screens
 
 log = logging.getLogger("inkplate.state")
@@ -32,6 +33,10 @@ DEFAULT_CONFIG = {
     "refresh_anchor": config.DEFAULT_REFRESH_ANCHOR,
     # Which screen renderer produces the frame (key into screens.SCREENS).
     "screen": screens.DEFAULT_SCREEN,
+    # The card the bingo screen draws: a planner card id
+    # (planner_source.CARD_ID) chosen on the pane, or None for the example
+    # card (DECISIONS §35). Old bingo_owner/bingo_size keys are dropped on load.
+    "bingo_card": None,
     # How the panel is hung: degrees it is turned clockwise from its native
     # landscape. 90/270 render the screen portrait (1200x1600) and the
     # renderer turns the frame back, so the device always receives 1600x1200
@@ -101,6 +106,10 @@ def load_config() -> dict:
         pass
     except (json.JSONDecodeError, OSError) as e:
         log.error("config.json unreadable, using defaults: %s", e)
+    # The "planner" screen (it followed the export's view) is gone: its old
+    # choice becomes the daily screen, what it drew without a bingo view.
+    if cfg["screen"] == "planner":
+        cfg["screen"] = "daily"
     if cfg["screen"] not in screens.SCREENS:
         log.warning("configured screen %r no longer exists, falling back", cfg["screen"])
         cfg["screen"] = screens.DEFAULT_SCREEN
@@ -113,6 +122,11 @@ def load_config() -> dict:
         cfg["reviewed_images"] = []
     if cfg["portrait_layout"] not in screens.PORTRAIT_LAYOUTS:
         cfg["portrait_layout"] = screens.DEFAULT_PORTRAIT_LAYOUT
+    try:
+        _bingo_card(cfg["bingo_card"])
+    except ValueError:
+        log.warning("bingo_card is not a card id, falling back to the example card")
+        cfg["bingo_card"] = None
     try:
         cfg["refresh_anchor"] = parse_anchor(cfg["refresh_anchor"])
     except ValueError:
@@ -146,6 +160,14 @@ def _clean_placements(v) -> dict:
         if kept:
             out[f] = kept
     return out
+
+
+def _bingo_card(v) -> str | None:
+    """A card id, or None for no card. Whether the export has that card is
+    the render's question, not the config's: cards come and go."""
+    if v is not None and not planner_source.is_card_id(v):
+        raise ValueError("bingo_card must be a card id (1-64 letters, digits, _ or -) or null")
+    return v
 
 
 def parse_anchor(v) -> str:
@@ -187,6 +209,8 @@ def _apply(cfg: dict, changes: dict) -> dict:
         if changes["screen"] not in screens.SCREENS:
             raise ValueError(f"unknown screen: {changes['screen']}")
         cfg["screen"] = changes["screen"]
+    if "bingo_card" in changes:
+        cfg["bingo_card"] = _bingo_card(changes["bingo_card"])
     if "rotation" in changes:
         v = int(changes["rotation"])
         if v not in ROTATIONS:

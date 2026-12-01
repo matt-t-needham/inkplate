@@ -1,6 +1,6 @@
 """The planner service's export, read for the planner screens (DECISIONS §31).
 
-The planner writes `inkplate.json` (schema_version 2) atomically, hourly and
+The planner writes `inkplate.json` (schema_version 3) atomically, hourly and
 on every edit; config.PLANNER_EXPORT names it. This module validates it and
 hands the screens the shapes they draw:
 
@@ -8,13 +8,14 @@ hands the screens the shapes they draw:
   planner_stub.get_planner documents). Todos are real; events are still the
   stub's, because the export's calendar is empty until the calendar feed
   exists, so the page says "Example events".
-- get_bingo(today): the card the planner's `bingo_card` names (3x3, 4x4 or
-  5x5; DECISIONS §33).
-- view(): which planner screen the export asks for ("daily" or "bingo").
+- get_bingo(today, card_id): the card the pane chose, by its id (DECISIONS
+  §34, §35). The export says nothing about what the panel shows.
+- list_cards(): the export's cards for the pane's picker.
 """
 
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 
 import config
@@ -23,12 +24,13 @@ from datasources import REPEATED_FAILURES
 
 log = logging.getLogger("inkplate.planner")
 
-SCHEMA_VERSION = 2
-VIEWS = ("daily", "bingo")
+SCHEMA_VERSION = 3
 # The planner's owners → the screens' owner tags (DECISIONS §33).
 OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk", "jeremy": "j", "krista": "kr"}
 TODO_OWNERS = ("matt", "kass", "together")
 SIZES = (3, 4, 5)
+# A card's id: opaque to the panel, made by the planner (DECISIONS §35).
+CARD_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 _failures = 0   # renders in a row that couldn't use the export
 
@@ -60,19 +62,26 @@ def _owner(v, what: str, owners=OWNER_TAGS) -> str:
     return v
 
 
+def is_card_id(v) -> bool:
+    """Whether `v` has the shape of a card id (CARD_ID)."""
+    return isinstance(v, str) and CARD_ID.fullmatch(v) is not None
+
+
 def _card(card) -> None:
-    """One card: its id is "<owner>-<size>", and it has exactly one square
-    per cell of its size x size grid. A square may be empty (summary ""),
-    but an empty square can't be done."""
+    """One card, made by a person on the planner: an opaque id, an owner, a
+    non-empty name and a size, and exactly one square per cell of its size x
+    size grid. A square may be empty (summary ""), but an empty square
+    can't be done."""
     if not isinstance(card, dict):
         raise ValueError("a card is not an object")
-    owner = _owner(card.get("owner"), "a card's owner")
+    if not is_card_id(card.get("id")):
+        raise ValueError("a card's id is not 1-64 letters, digits, _ or -")
+    _owner(card.get("owner"), "a card's owner")
+    if not _string(card.get("name"), "a card's name").strip():
+        raise ValueError("a card's name is empty")
     n = card.get("size")
     if type(n) is not int or n not in SIZES:
         raise ValueError("a card's size is not 3, 4 or 5")
-    if card.get("id") != f"{owner}-{n}":
-        raise ValueError("a card's id is not its owner and size")
-    _string(card.get("title"), "a card's title")
     squares = card.get("squares")
     if not isinstance(squares, list) or len(squares) != n * n:
         raise ValueError("a card does not have size x size squares")
@@ -94,7 +103,7 @@ def _card(card) -> None:
 
 
 def _validate(data) -> dict:
-    """The export if it matches schema_version 2, else ValueError naming the
+    """The export if it matches schema_version 3, else ValueError naming the
     field (never its contents: todo text is personal). Every shape is
     checked before it is used, so any malformed export is a ValueError."""
     if not isinstance(data, dict):
@@ -103,8 +112,6 @@ def _validate(data) -> dict:
     if type(v) is not int or v != SCHEMA_VERSION:
         raise ValueError(f"schema_version is not {SCHEMA_VERSION}")
     _timestamp(data.get("generated_at"), "generated_at")
-    if not isinstance(data.get("view"), str) or data["view"] not in VIEWS:
-        raise ValueError("view is not daily or bingo")
     cards = data.get("cards")
     if not isinstance(cards, list):
         raise ValueError("cards is not a list")
@@ -113,9 +120,6 @@ def _validate(data) -> dict:
     card_owner = {c["id"]: c["owner"] for c in cards}
     if len(card_owner) != len(cards):
         raise ValueError("two cards share an id")
-    bingo_card = data.get("bingo_card")
-    if not isinstance(bingo_card, str) or bingo_card not in card_owner:
-        raise ValueError("bingo_card names no card in cards")
     next_up = data.get("next_up")
     if not isinstance(next_up, dict):
         raise ValueError("next_up is not an object")
@@ -155,13 +159,17 @@ def _read():
     return _validate(json.loads(config.PLANNER_EXPORT.read_text(encoding="utf-8")))
 
 
-def _load() -> dict | None:
+def _load(card: str | None = None) -> dict | None:
     """The export for a render, logging a failure (WARNING, ERROR from
     REPEATED_FAILURES in a row) and a recovery after a reported run. None:
-    draw the example data. A render never fails because of the planner."""
+    draw the example data. A render never fails because of the planner.
+    Given a card id, an export without that card is a failure too."""
     global _failures
     try:
         data = _read()
+        if data is not None and card is not None and \
+                not any(c["id"] == card for c in data["cards"]):
+            raise ValueError(f"cards has no {card}")
     except (OSError, ValueError) as e:
         _failures += 1
         level = logging.ERROR if _failures >= REPEATED_FAILURES else logging.WARNING
@@ -174,16 +182,6 @@ def _load() -> dict | None:
             log.info("planner export recovered after %d in a row", _failures)
         _failures = 0
     return data
-
-
-def view() -> str:
-    """The planner screen the export asks for; "daily" without a usable one.
-    Never raises, and is silent: the render that follows logs any problem."""
-    try:
-        data = _read()
-    except (OSError, ValueError):
-        return "daily"   # deliberate: the render logs it (see _load)
-    return data["view"] if data else "daily"
 
 
 def _stale(data: dict, today: date, now: datetime | None) -> str | None:
@@ -215,15 +213,32 @@ def get_planner(today: date, now: datetime | None = None) -> dict:
             "example": False, "example_events": True, "stale": _stale(data, today, now)}
 
 
-def get_bingo(today: date, now: datetime | None = None) -> dict:
-    """The bingo screen's card: {title, owner (tag), size, squares: size x
-    size {row, col, summary, done} in reading order, example, stale}."""
-    data = _load()
+def list_cards() -> tuple[list[dict], str | None]:
+    """The export's cards for the pane's picker, [{id, owner, name, size}] in
+    the export's order, and why there are none when the export is missing
+    or unusable (else None). Not counted towards the render's failure run:
+    the pane polls this, and the render logs the same failure itself."""
+    try:
+        data = _read()
+    except (OSError, ValueError) as e:
+        return [], f"planner export unusable: {e}"
     if data is None:
+        return [], "no planner export configured"
+    return [{k: c[k] for k in ("id", "owner", "name", "size")} for c in data["cards"]], None
+
+
+def get_bingo(today: date, card_id: str | None, now: datetime | None = None) -> dict:
+    """The bingo screen's card, the one the pane chose by id: {title (the
+    card's name), owner (tag), size, squares: size x size {row, col,
+    summary, done} in reading order, example, stale}. With no card chosen,
+    without a usable export, or with one that lacks the chosen card, the
+    stub's labelled example card; only the last two are logged."""
+    data = _load(card=card_id)
+    if data is None or card_id is None:
         return {**planner_stub.get_bingo(), "stale": None}
-    card = next(c for c in data["cards"] if c["id"] == data["bingo_card"])
+    card = next(c for c in data["cards"] if c["id"] == card_id)
     squares = sorted(({"row": s["row"], "col": s["col"], "summary": s["summary"],
                        "done": s["done"]} for s in card["squares"]),
                      key=lambda s: (s["row"], s["col"]))
-    return {"title": card["title"], "owner": OWNER_TAGS[card["owner"]], "size": card["size"],
+    return {"title": card["name"], "owner": OWNER_TAGS[card["owner"]], "size": card["size"],
             "squares": squares, "example": False, "stale": _stale(data, today, now)}
