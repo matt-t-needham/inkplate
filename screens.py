@@ -1409,11 +1409,11 @@ def _snow_report(d, x, bottom, snow, X, Y, halo, name: str = "", align: str = "l
 # and the faded past, see DECISIONS §26.
 
 # owner → (outline colour, letter): the letter is always drawn, so an owner
-# is never told by colour alone. J and KR own cards only; their done squares
-# still reach the daily list (§33).
+# is never told by colour alone. J and KR own no real todos, but a card's
+# squares can count as todos for any owner (§33, §36).
 DAILY_OWNERS = {"m": (BLUE, "M"), "k": (RED, "K"), "mk": (YELLOW, "MK"),
                 "j": (GREEN, "J"), "kr": (BLACK, "KR")}
-DAILY_TODO_OWNERS = ("m", "k", "mk")   # the owners with open todos, in list order
+DAILY_TODO_OWNERS = ("m", "k", "mk", "j", "kr")   # open rows, in list order
 # Days before today and done todos are drawn in this ink: a light grey that
 # dithers to a fine black-on-paper stipple, so the text reads as faded but
 # its letterforms hold (DECISIONS §26).
@@ -1423,7 +1423,8 @@ DAILY_LANDSCAPE_ART_X = 1060
 DAILY_LIST_X = 620         # landscape: the todo list's left edge
 DAILY_LIST_GAP = 28        # portrait: between the calendar and the list
 DAILY_MARGIN = 40
-DAILY_OPEN_PER_OWNER = 2   # open todos shown per todo owner ...
+DAILY_OPEN_PER_OWNER = 2   # open todos shown per owner, at most ...
+DAILY_OPEN_MAX = 6         # ... this many in all (the portrait list's height) ...
 DAILY_DONE_MAX = 3         # ... then at most this many done, newest first
 DAILY_DAY_MAX_EVENTS = 4   # lines per day before it is squeezed to fit
 DAILY_EVENT_ROW_H = 36
@@ -1486,12 +1487,14 @@ def _week(today: date) -> list[date]:
 
 def _todo_rows(todos: dict) -> list[tuple[dict, bool]]:
     """The list's rows as (item, done): up to DAILY_OPEN_PER_OWNER open
-    items per owner, interleaved M, K, MK, then the DAILY_DONE_MAX most
-    recently done."""
+    items per owner, interleaved M, K, MK, J, KR, at most DAILY_OPEN_MAX
+    of them, then the DAILY_DONE_MAX most recently done. The caps keep the
+    portrait list from climbing into the polaroids: the export has one
+    open item per owner, so all five show."""
     by_owner = {o: [t for t in todos.get("open") or [] if t.get("owner") == o]
                 [:DAILY_OPEN_PER_OWNER] for o in DAILY_TODO_OWNERS}
     open_rows = [by_owner[o][i] for i in range(DAILY_OPEN_PER_OWNER)
-                 for o in DAILY_TODO_OWNERS if i < len(by_owner[o])]
+                 for o in DAILY_TODO_OWNERS if i < len(by_owner[o])][:DAILY_OPEN_MAX]
     done = sorted(todos.get("done") or [], key=lambda t: t.get("date") or "",
                   reverse=True)[:DAILY_DONE_MAX]
     return [(t, False) for t in open_rows] + [(t, True) for t in done]
@@ -2307,33 +2310,105 @@ def _dobber(img: Image.Image, stipple: Image.Image, cx: float, cy: float, r: flo
                                 width=rim)
 
 
+def _summary_widths(n: int, size: int, max_w: int, disc_r: float | None) -> list[int] | None:
+    """Each line's width for a block of n lines at `size`: max_w, and in a
+    disc the chord at the line's edge farthest from the centre, inside
+    BINGO_TEXT_IN_DISC of the radius. None when a line has no room."""
+    if disc_r is None:
+        return [max_w] * n
+    lh, inner, out = size * BINGO_LINE_H, disc_r * BINGO_TEXT_IN_DISC, []
+    for i in range(n):
+        edge = abs(i - (n - 1) / 2) * lh + lh / 2
+        if edge >= inner:
+            return None
+        out.append(min(max_w, int(2 * math.sqrt(inner ** 2 - edge ** 2))))
+    return out
+
+
+def _fit_words(d: ImageDraw.ImageDraw, words: list[str], font, max_w: int) -> str:
+    """`words` on one line, or as many whole words as fit with an ellipsis
+    after them; when not even one word and the ellipsis fit, cut mid-word
+    (_fit)."""
+    text = " ".join(words)
+    if d.textlength(text, font=font) <= max_w:
+        return text
+    for k in range(len(words) - 1, 0, -1):
+        head = " ".join(words[:k]).rstrip(",;:.-")
+        if d.textlength(head + "…", font=font) <= max_w:
+            return head + "…"
+    return _fit(d, text, font, max_w)
+
+
+def _wrap_widths(d: ImageDraw.ImageDraw, words: list[str], font, widths: list[int],
+                 cut: bool = False) -> tuple[list[str], int]:
+    """Greedy word wrap with line i at most widths[i] wide: (lines, words
+    used). A word wider than its line stops the wrap, or with `cut` is cut
+    with an ellipsis; with `cut` the last line also takes whatever is left,
+    cut with an ellipsis (_fit_words)."""
+    lines, i = [], 0
+    for k, w in enumerate(widths):
+        if i >= len(words):
+            break
+        if cut and k == len(widths) - 1:
+            lines.append(_fit_words(d, words[i:], font, w))
+            return lines, len(words)
+        cur = words[i]
+        if d.textlength(cur, font=font) > w:
+            if not cut:
+                break
+            cur = _fit(d, cur, font, w)
+        i += 1
+        while i < len(words) and d.textlength(f"{cur} {words[i]}", font=font) <= w:
+            cur = f"{cur} {words[i]}"
+            i += 1
+        lines.append(cur)
+    return lines, i
+
+
 def _fit_summary(d: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int, Y,
                  text_px: tuple[int, int], disc_r: float | None = None
                  ) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont, int, list[str]]:
-    """The largest Michroma size at which `text` wraps into the box (and,
-    given `disc_r`, into a circle that radius: the wider the block is
-    allowed, the shorter it must be), and its lines (at most three). At the
-    smallest size, lines are cut to fit. In a disc a two-word summary takes
-    a line per word."""
+    """The largest Michroma size, from text_px's largest down to its
+    smallest, at which `text` wraps into the fewest lines that fit the box
+    (and, given `disc_r`, a circle that radius: each line no wider than the
+    chord at its outer edge), and its lines. Summaries run to 200
+    characters (DECISIONS §36), so at the smallest size the most lines that
+    fit are filled and the last is cut with an ellipsis after a whole word. In a disc a
+    two-word summary takes a line per word."""
     big, small = text_px
     words = text.split()
     one_per_line = disc_r is not None and len(words) == 2
     for size in range(Y(big), Y(small) - 1, -2):
         f = _font(size, style="display")
-        for n in ((2, 3) if one_per_line else (1, 2, 3)):
-            h = n * size * BINGO_LINE_H
-            w = max_w
-            if disc_r is not None:
-                half = (disc_r * BINGO_TEXT_IN_DISC) ** 2 - (h / 2) ** 2
-                if half <= 0:
-                    break
-                w = min(w, int(2 * math.sqrt(half)))
-            lines = words if one_per_line and n == 2 else _wrap(d, text, f, w)
-            if (len(lines) <= n and h <= max_h
-                    and all(d.textlength(ln, font=f) <= w for ln in lines)):
+        for n in range(2 if one_per_line else 1, int(max_h // (size * BINGO_LINE_H)) + 1):
+            widths = _summary_widths(n, size, max_w, disc_r)
+            if widths is None:
+                break
+            if one_per_line and n == 2:
+                if all(d.textlength(w, font=f) <= lw for w, lw in zip(words, widths)):
+                    return f, size, words
+                continue
+            lines, used = _wrap_widths(d, words, f, widths)
+            if used == len(words):
                 return f, size, lines
-    f = _font(Y(small), style="display")
-    return f, Y(small), [_fit(d, ln, f, max_w) for ln in _wrap(d, text, f, max_w)[:3]]
+    # The smallest size: the most lines whose words all fit whole (a disc's
+    # outer chords may be too narrow for one), the last cut with an ellipsis
+    # after a whole word.
+    size = Y(small)
+    f = _font(size, style="display")
+    for n in range(max(1, int(max_h // (size * BINGO_LINE_H))), 0, -1):
+        widths = _summary_widths(n, size, max_w, disc_r)
+        if widths is None:
+            continue
+        lines, used = _wrap_widths(d, words, f, widths[:-1])
+        rest = words[used:]
+        if used < len(words) and len(lines) < n - 1:
+            continue   # a word wider than its line
+        if rest and d.textlength(rest[0] + "…", font=f) > widths[-1] and \
+                d.textlength(" ".join(rest), font=f) > widths[-1]:
+            continue   # the last line would cut its first word
+        return f, size, _wrap_widths(d, words, f, widths, cut=True)[0]
+    return f, size, [_fit_words(d, words, f, max_w)]
 
 
 def bingo(width: int, height: int) -> Image.Image:

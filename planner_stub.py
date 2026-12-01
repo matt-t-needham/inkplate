@@ -31,10 +31,11 @@ _EVENTS = [
     (6, "19:00", "mk", "Dinner at Sam's"),
 ]
 
+# Every owner's next item: Jeremy and Krista's are squares of cards marked
+# "as todos" (DECISIONS §36), and there is a second one for Matt.
 _OPEN = [
     ("m", "Book MOT"), ("k", "Call the vet"), ("mk", "Plan Christmas food"),
-    ("m", "Renew car tax"), ("k", "Order contact lenses"),
-    ("mk", "Book flights to Wales"),
+    ("j", "Learn three chords"), ("kr", "Swim a mile"), ("m", "Renew car tax"),
 ]
 
 # (days before today it was done, owner, title)
@@ -65,10 +66,12 @@ def get_planner(today: date) -> dict:
 
 
 # A made-up 4x4 bingo card, the example the bingo screen draws: a full
-# second row (a line shows) and an empty square. One or two words each (the
-# planner refuses more), "x" = done, "" = an empty square.
+# second row (a line shows), an empty square and a long summary that wraps
+# (the planner allows 200 characters, DECISIONS §36). "x" = done, "" = an
+# empty square.
 _BINGO = [
-    [("Run 10k", ""), ("Bake bread", "x"), ("Sea swim", ""), ("Ukulele", "")],
+    [("Run 10k", ""), ("Bake bread", "x"),
+     ("Swim in the sea every month of the year, even January", ""), ("Ukulele", "")],
     [("Fix bike", "x"), ("Plant bulbs", "x"), ("Museum day", "x"), ("Camp out", "x")],
     [("Read books", ""), ("Make pasta", ""), ("Try climbing", "x"), ("Write letters", "")],
     [("Live gig", ""), ("Hike peak", ""), ("", ""), ("New recipe", "")],

@@ -361,3 +361,46 @@ def test_placement_is_clamped_at_the_box_edge():
     assert drawn["x"] == pytest.approx((box[2] - centre) / 1000, abs=0.01)
     assert rect[2] <= box[2] and rect[0] >= box[0]          # never drawn past the box
     assert ink and ink[0] < box[2] - 40                     # and still there to see
+
+
+LONG = ("Learn to cook a proper curry from scratch, grinding the spices, making the "
+        "stock, and feeding everyone")   # 108 characters, about half the planner's 200
+
+
+@pytest.mark.parametrize("size", [(1600, 1200), (1200, 1600)])
+def test_a_long_summary_stays_inside_its_cell_and_its_dobber(size):
+    """A 5x5's middle square with a long summary: its text (open) keeps
+    inside the cell's rules, and (done) inside the dobber's rim, both found
+    on the drawn image rather than from the layout constants."""
+    from PIL import Image, ImageChops
+
+    def card(summary, done=False):
+        squares = [{"row": i // 5, "col": i % 5, "summary": "", "done": False}
+                   for i in range(25)]
+        squares[12] = {"row": 2, "col": 2, "summary": summary, "done": done}
+        return {"title": "Year list", "owner": "kr", "size": 5, "squares": squares,
+                "example": False, "stale": None}
+
+    def changed(a, b):
+        return ImageChops.difference(a, b).getbbox()
+
+    empty = screens._bingo(*size, card(""))
+    x0, y0, x1, y1 = changed(screens._bingo(*size, card(LONG)), empty)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+
+    def to_rule(dx, dy):   # from the text's centre to the first of the grid's rules
+        x, y = cx, cy
+        while sum(empty.getpixel((x, y))) > 200:
+            x, y = x + dx, y + dy
+        return x if dx else y
+    left, right, top, bottom = to_rule(-1, 0), to_rule(1, 0), to_rule(0, -1), to_rule(0, 1)
+    assert left < x0 and x1 <= right and top < y0 and y1 <= bottom
+    assert x1 - x0 > (right - left) / 2   # it wrapped across the cell
+
+    dot = screens._bingo(*size, card("I", done=True))   # the dobber with almost no text
+    rim = dot.crop((left, top, right, bottom))
+    red = Image.new("L", rim.size, 0)
+    red.putdata([255 if p == screens.RED else 0 for p in rim.getdata()])
+    rx0, ry0, rx1, ry1 = red.getbbox()
+    dx0, dy0, dx1, dy1 = changed(screens._bingo(*size, card(LONG, done=True)), dot)
+    assert left + rx0 < dx0 and dx1 <= left + rx1 and top + ry0 < dy0 and dy1 <= top + ry1

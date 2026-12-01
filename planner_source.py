@@ -1,13 +1,15 @@
 """The planner service's export, read for the planner screens (DECISIONS §31).
 
-The planner writes `inkplate.json` (schema_version 3) atomically, hourly and
+The planner writes `inkplate.json` (schema_version 4) atomically, hourly and
 on every edit; config.PLANNER_EXPORT names it. This module validates it and
 hands the screens the shapes they draw:
 
 - get_planner(today): the daily screen's {"events", "todos", ...} (the shape
-  planner_stub.get_planner documents). Todos are real; events are still the
-  stub's, because the export's calendar is empty until the calendar feed
-  exists, so the page says "Example events".
+  planner_stub.get_planner documents). Todos are real: each of the five
+  owners' next one, a todo or a square of a card marked "as todos"
+  (DECISIONS §36). Events are still the stub's, because the export's
+  calendar is empty until the calendar feed exists, so the page says
+  "Example events".
 - get_bingo(today, card_id): the card the pane chose, by its id (DECISIONS
   §34, §35). The export says nothing about what the panel shows.
 - list_cards(): the export's cards for the pane's picker.
@@ -24,9 +26,11 @@ from datasources import REPEATED_FAILURES
 
 log = logging.getLogger("inkplate.planner")
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # The planner's owners → the screens' owner tags (DECISIONS §33).
 OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk", "jeremy": "j", "krista": "kr"}
+# Only these own real todos; every owner can have a card's squares as todos
+# (DECISIONS §36), so next_up has all five.
 TODO_OWNERS = ("matt", "kass", "together")
 SIZES = (3, 4, 5)
 # A card's id: opaque to the panel, made by the planner (DECISIONS §35).
@@ -69,8 +73,8 @@ def is_card_id(v) -> bool:
 
 def _card(card) -> None:
     """One card, made by a person on the planner: an opaque id, an owner, a
-    non-empty name and a size, and exactly one square per cell of its size x
-    size grid. A square may be empty (summary ""), but an empty square
+    non-empty name, a size and whether its squares count as todos, and
+    exactly one square per cell of its size x size grid. A square may be empty (summary ""), but an empty square
     can't be done."""
     if not isinstance(card, dict):
         raise ValueError("a card is not an object")
@@ -82,6 +86,8 @@ def _card(card) -> None:
     n = card.get("size")
     if type(n) is not int or n not in SIZES:
         raise ValueError("a card's size is not 3, 4 or 5")
+    if type(card.get("as_todos")) is not bool:
+        raise ValueError("a card's as_todos is not true or false")
     squares = card.get("squares")
     if not isinstance(squares, list) or len(squares) != n * n:
         raise ValueError("a card does not have size x size squares")
@@ -103,7 +109,7 @@ def _card(card) -> None:
 
 
 def _validate(data) -> dict:
-    """The export if it matches schema_version 3, else ValueError naming the
+    """The export if it matches schema_version 4, else ValueError naming the
     field (never its contents: todo text is personal). Every shape is
     checked before it is used, so any malformed export is a ValueError."""
     if not isinstance(data, dict):
@@ -123,12 +129,26 @@ def _validate(data) -> dict:
     next_up = data.get("next_up")
     if not isinstance(next_up, dict):
         raise ValueError("next_up is not an object")
-    for owner in TODO_OWNERS:
-        item = next_up.get(owner)
-        if item is not None:
-            if not isinstance(item, dict):
-                raise ValueError(f"next_up.{owner} is not an object")
-            _string(item.get("text"), f"next_up.{owner}.text")
+    for owner in OWNER_TAGS:
+        if owner not in next_up:
+            raise ValueError(f"next_up has no {owner}")
+        item = next_up[owner]
+        if item is None:
+            continue
+        if not isinstance(item, dict):
+            raise ValueError(f"next_up.{owner} is not an object")
+        kind = item.get("kind")
+        if kind == "todo":
+            if owner not in TODO_OWNERS:
+                raise ValueError(f"next_up.{owner} is a todo, but {owner} owns none")
+        elif kind == "square":
+            card = item.get("card")
+            if not isinstance(card, str) or card_owner.get(card) != owner:
+                raise ValueError(f"next_up.{owner}'s card is not one of its owner's")
+            _string(item.get("card_name"), f"next_up.{owner}.card_name")
+        else:
+            raise ValueError(f"next_up.{owner}'s kind is not todo or square")
+        _string(item.get("text"), f"next_up.{owner}.text")
     completed = data.get("completed")
     if not isinstance(completed, list):
         raise ValueError("completed is not a list")
@@ -204,8 +224,10 @@ def get_planner(today: date, now: datetime | None = None) -> dict:
     stub = planner_stub.get_planner(today)
     if data is None:
         return {**stub, "stale": None}
-    open_todos = [{"owner": OWNER_TAGS[o], "title": data["next_up"][o]["text"]}
-                  for o in TODO_OWNERS if data["next_up"].get(o)]
+    # One row per owner with a next item, M, K, MK, J, KR; a square's row is
+    # its text alone, without its card's name, to keep the row short.
+    open_todos = [{"owner": tag, "title": data["next_up"][o]["text"]}
+                  for o, tag in OWNER_TAGS.items() if data["next_up"][o]]
     done_todos = [{"owner": OWNER_TAGS[t["owner"]], "title": t["text"],
                    "date": _timestamp(t["done_at"], "done_at").astimezone().date().isoformat()}
                   for t in data["completed"]]
