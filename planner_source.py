@@ -25,11 +25,10 @@ log = logging.getLogger("inkplate.planner")
 
 SCHEMA_VERSION = 2
 VIEWS = ("daily", "bingo")
-# The planner's owners → the screens' owner tags. Every owner has bingo
-# cards; only the first three have todos (DECISIONS §33).
+# The planner's owners → the screens' owner tags (DECISIONS §33).
 OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk", "jeremy": "j", "krista": "kr"}
 TODO_OWNERS = ("matt", "kass", "together")
-SIZES = (3, 4, 5)   # a card is size x size
+SIZES = (3, 4, 5)
 
 _failures = 0   # renders in a row that couldn't use the export
 
@@ -61,7 +60,7 @@ def _owner(v, what: str, owners=OWNER_TAGS) -> str:
     return v
 
 
-def _card(card) -> None:
+def _card(card) -> dict:
     """One card: its id is "<owner>-<size>", and it has exactly one square
     per cell of its size x size grid. A square may be empty (summary ""),
     but an empty square can't be done."""
@@ -92,6 +91,7 @@ def _card(card) -> None:
         cells.add((r, c))
     if len(cells) != n * n:
         raise ValueError("a card has two squares in one cell")
+    return card
 
 
 def _validate(data) -> dict:
@@ -111,11 +111,11 @@ def _validate(data) -> dict:
         raise ValueError("cards is not a list")
     for card in cards:
         _card(card)
-    owners = {c["id"]: c["owner"] for c in cards}
-    if len(owners) != len(cards):
+    card_owner = {c["id"]: c["owner"] for c in cards}
+    if len(card_owner) != len(cards):
         raise ValueError("two cards share an id")
     bingo_card = data.get("bingo_card")
-    if not isinstance(bingo_card, str) or bingo_card not in owners:
+    if not isinstance(bingo_card, str) or bingo_card not in card_owner:
         raise ValueError("bingo_card names no card in cards")
     next_up = data.get("next_up")
     if not isinstance(next_up, dict):
@@ -138,7 +138,7 @@ def _validate(data) -> dict:
         elif kind == "square":
             owner = _owner(item.get("owner"), "a completed square's owner")
             card = item.get("card")
-            if not isinstance(card, str) or owners.get(card) != owner:
+            if not isinstance(card, str) or card_owner.get(card) != owner:
                 raise ValueError("a completed square's card is not one of its owner's")
         else:
             raise ValueError("a completed item's kind is not todo or square")

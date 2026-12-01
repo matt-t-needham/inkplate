@@ -14,7 +14,7 @@ import planner_source
 GENERATED = datetime(2026, 11, 24, 4, 0, tzinfo=timezone.utc)   # 20:00 on the 23rd, LA
 
 
-def _card(owner: str, n: int) -> dict:
+def _make_card(owner: str, n: int) -> dict:
     """A size x size card, its first three squares done and its last empty."""
     return {"id": f"{owner}-{n}", "owner": owner, "size": n, "title": owner.capitalize(),
             "squares": [{"row": i // n, "col": i % n,
@@ -23,7 +23,7 @@ def _card(owner: str, n: int) -> dict:
 
 
 def _export(**over) -> dict:
-    cards = [_card(o, n) for o in planner_source.OWNER_TAGS for n in planner_source.SIZES]
+    cards = [_make_card(o, n) for o in planner_source.OWNER_TAGS for n in planner_source.SIZES]
     return {"schema_version": 2, "generated_at": GENERATED.isoformat(),
             "view": "daily", "bingo_card": "kass-4", "cards": cards,
             "next_up": {"matt": {"id": "t1", "text": "Sort the shed"}, "kass": None,
@@ -132,9 +132,9 @@ def test_a_5x5_card_with_an_empty_square_draws_from_the_export(export):
 def test_a_malformed_card_falls_back_to_the_stub(export, bad):
     """A 5x5 card with a 4x4's sixteen squares, or an empty square that is
     done: the whole export is unusable, not just that card."""
-    card = _card("kass", 5)
+    card = _make_card("kass", 5)
     if bad == "count":
-        card["squares"] = _card("kass", 4)["squares"]
+        card["squares"] = _make_card("kass", 4)["squares"]
     else:
         card["squares"][-1]["done"] = True
     cards = [c for c in _export()["cards"] if c["id"] != "kass-5"] + [card]

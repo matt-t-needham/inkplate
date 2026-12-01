@@ -1411,9 +1411,8 @@ def _snow_report(d, x, bottom, snow, X, Y, halo, name: str = "", align: str = "l
 # and the faded past, see DECISIONS §26.
 
 # owner → (outline colour, letter): the letter is always drawn, so an owner
-# is never told by colour alone. J and KR own bingo cards only, but their
-# done squares reach the daily list too (DECISIONS §33): KR is black, not
-# green, so it never leans on red/green to tell it from K.
+# is never told by colour alone. J and KR own cards only; their done squares
+# still reach the daily list (§33).
 DAILY_OWNERS = {"m": (BLUE, "M"), "k": (RED, "K"), "mk": (YELLOW, "MK"),
                 "j": (GREEN, "J"), "kr": (BLACK, "KR")}
 DAILY_TODO_OWNERS = ("m", "k", "mk")   # the owners with open todos, in list order
@@ -2268,9 +2267,7 @@ BINGO_RULE = 2             # the grid's hairlines, layout px
 BINGO_HEADER_H = 96        # title row, above the rule under it
 # Per card size: the padding inside a cell around its summary, a summary's
 # largest and smallest type (layout px), and the dobber's radius as a share
-# of the cell's shorter side. The 4x4 is the size the rest was tuned on. A
-# landscape 5x5's cells are short, so its disc is a little fuller and its
-# floor a little lower: that is what keeps a done "Photography" inside it.
+# of the cell's shorter side. The 4x4 is the size the rest was tuned on (§33).
 BINGO_PAD = {3: 28, 4: 24, 5: 16}
 BINGO_TEXT_PX = {3: (56, 24), 4: (46, 20), 5: (38, 18)}
 BINGO_DOBBER_R = {3: 0.44, 4: 0.44, 5: 0.47}
@@ -2313,8 +2310,8 @@ def _dobber(img: Image.Image, stipple: Image.Image, cx: float, cy: float, r: flo
 
 
 def _fit_summary(d: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int, Y,
-                 text_px: tuple[int, int], disc_r: float | None = None) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont,
-                                                       int, list[str]]:
+                 text_px: tuple[int, int], disc_r: float | None = None
+                 ) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont, int, list[str]]:
     """The largest Michroma size at which `text` wraps into the box (and,
     given `disc_r`, into a circle that radius: the wider the block is
     allowed, the shorter it must be), and its lines (at most three). At the
