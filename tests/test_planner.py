@@ -35,12 +35,21 @@ def _next_square(card: str, text: str = "Square 3") -> dict:
 
 
 def _export(**over) -> dict:
-    return {"schema_version": 4, "generated_at": GENERATED.isoformat(), "cards": CARDS,
+    return {"schema_version": 5, "generated_at": GENERATED.isoformat(), "cards": CARDS,
             "next_up": {"matt": {"kind": "todo", "id": "t1", "text": "Sort the shed"},
                         "kass": None,
                         "together": {"kind": "todo", "id": "t2", "text": "Book a table"},
                         "jeremy": _next_square("c5", "Learn three chords"), "krista": None},
-            "completed": [], "calendar": []} | over
+            "completed": [], "calendar": None} | over
+
+
+def _calendar(*events, fetched_at=GENERATED) -> dict:
+    return {"fetched_at": fetched_at and fetched_at.isoformat(), "events": list(events)}
+
+
+def _event(**over) -> dict:
+    return {"date": "2026-11-24", "time": "18:30", "all_day": False, "owner": "together",
+            "title": "Dinner"} | over
 
 
 @pytest.fixture()
@@ -117,6 +126,51 @@ def test_offline_marker_from_exactly_twice_the_cadence(export, los_angeles):
     for later in (limit, limit + timedelta(hours=1)):
         assert planner_source.get_planner(today, now=later)["stale"] == \
             "Planner offline since 20:00"
+
+
+def test_no_calendar_feed_is_example_events_but_an_empty_week_is_real(export):
+    """Null: the planner has no feeds, so the stub's events, labelled. An
+    empty list: a real week with nothing in it, not example data."""
+    today = date(2026, 11, 23)
+    export()
+    p = planner_source.get_planner(today, now=GENERATED)
+    assert p["example_events"] is True and p["events"]
+    export(calendar=_calendar())
+    p = planner_source.get_planner(today, now=GENERATED)
+    assert (p["events"], p["example_events"], p["stale"]) == ([], False, None)
+    export(calendar=_calendar(_event(), _event(time=None, all_day=True, owner="kass")))
+    p = planner_source.get_planner(today, now=GENERATED)
+    assert [(e["owner"], e["time"], e["all_day"]) for e in p["events"]] == [
+        ("mk", "18:30", False), ("k", None, True)]
+
+
+@pytest.mark.parametrize("bad", [
+    {"time": "24:00"}, {"time": "9:30"}, {"time": "18:30", "all_day": True},
+    {"all_day": None}, {"date": "2026-02-30"}, {"date": "20261124"},
+    {"owner": "jeremy"}, {"title": "  "}])
+def test_a_malformed_event_makes_the_export_unusable(export, bad):
+    export(calendar=_calendar(_event(), _event(**bad)))
+    assert planner_source.get_planner(date(2026, 11, 23), now=GENERATED)["example"] is True
+
+
+def test_calendar_offline_from_its_oldest_fetch_or_never(export, los_angeles):
+    """Stale from CALENDAR_STALE_S after the last fetch, by the fetch's own
+    time; a feed that never fetched is offline with no time."""
+    today = date(2026, 11, 23)
+    limit = GENERATED   # the export itself is fresh throughout
+    export(calendar=_calendar(fetched_at=limit - timedelta(seconds=config.CALENDAR_STALE_S)))
+    assert planner_source.get_planner(today, now=limit - timedelta(seconds=1))["stale"] is None
+    assert planner_source.get_planner(today, now=limit)["stale"] == \
+        "Calendar offline since 14:00"
+    export(calendar=_calendar(fetched_at=None))
+    assert planner_source.get_planner(today, now=GENERATED)["stale"] == "Calendar offline"
+
+
+def test_a_stale_export_marker_wins_over_the_calendars(export, los_angeles):
+    export(calendar=_calendar(fetched_at=None))
+    later = GENERATED + timedelta(seconds=config.PLANNER_STALE_S)
+    assert planner_source.get_planner(date(2026, 11, 23), now=later)["stale"] == \
+        "Planner offline since 20:00"
 
 
 def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, caplog):

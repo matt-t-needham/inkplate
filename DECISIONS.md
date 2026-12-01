@@ -189,6 +189,37 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 37. Real calendar events from Google, via the planner (2026-12-01)
+Matt's decisions: the daily screen's week shows Matt's and Kass's real
+Google calendars, read from their **secret iCal URLs**. The **planner**
+fetches them, not this container, so the URLs (secrets) stay out of a
+LAN-facing service, and the panel keeps reading one file. Only those two
+calendars; an event on both is **MK**. The export moved to
+`schema_version` 5 and the panel reads only v5 (a v4 file is unusable,
+stub + log, §31), so the two deploy together.
+
+- **Export v5** is v4 (§36) with a required `calendar`: null, or
+  `{fetched_at, events}`. `fetched_at` is the oldest last successful
+  fetch among the feeds, an ISO timestamp with an offset, or null when a
+  feed has never fetched. `events` covers Monday of this local week to
+  Sunday of next, already in the §26 contract (per-day occurrences in
+  local time, end times dropped): `{date: YYYY-MM-DD, time: "HH:MM"
+  (00:00-23:59) | null, all_day, owner: matt | kass | together, title}`.
+  All day means a null time; the title is a string that isn't blank.
+  Any violation is an unusable export (§31), not a dropped event.
+- **Null vs empty.** Null means the planner has no feeds configured: the
+  events stay the stub's and the footer says "Example events". An object
+  means real events, mapped to the M, K, MK tags, and no label; an empty
+  list is a real empty week, never example data.
+- **Calendar offline.** When `fetched_at` is `CALENDAR_STALE_S` (6 h)
+  old or more, the daily page shows the §31 offline marker (triangle
+  with "!" and words) saying "Calendar offline since HH:MM" (local, with
+  day and month when not today, like the planner's), or "Calendar
+  offline" when a feed never fetched. The events still draw. A stale
+  export's own "Planner offline" marker wins: one marker, and the
+  export's age is the bigger problem. The bingo screen has no calendar
+  and is unchanged.
+
 ## 36. Cards as todos, long text; planner export v4 (2026-12-01)
 Matt's decisions on the planner: a square's text is no longer two words
 or 24 characters but up to 200 characters on one line, and a card's name
@@ -400,7 +431,7 @@ The planner service now exists and writes `inkplate.json` (schema_version
 1); the panel reads it read-only (`planner_source.py`, which holds the
 mapping and validation rules) and never reads the planner's database.
 
-- **Daily todos are real; events aren't yet.** Done items are dated by
+- **Daily todos are real; events aren't yet** (events superseded by §37). Done items are dated by
   their local day (§11), so something ticked at 23:30 here is that day,
   not tomorrow's UTC date. The export's calendar is empty until the
   calendar feed exists, so the events stay the stub's and the footer says
@@ -609,7 +640,8 @@ replaced read as loud. A **done** todo gets the same faded treatment plus
 a strike-through of its text and date, since outlined tags no longer mark
 it.
 
-**The calendar and list are example data.** The shared calendar feed and
+**The calendar and list are example data** (superseded by §31 for the
+list, §37 for the calendar). The shared calendar feed and
 the planner service don't exist yet; `planner_stub.py` returns made-up
 events and todos shaped like their future data, generated relative to the
 current week, and the screen prints "Example data" along the bottom while

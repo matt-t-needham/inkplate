@@ -1,6 +1,7 @@
 """EXAMPLE DATA, all made up: the fallback when the planner export is missing
-or unusable (or no bingo card is chosen, or the export lacks it), and the events until the
-calendar feed exists (planner_source); `example: True` makes the screen say
+or unusable (or no bingo card is chosen, or the export lacks it), and the
+events when the planner has no calendar feed (its export's `calendar` is
+null; planner_source, DECISIONS §37); `example: True` makes the screen say
 so. See DECISIONS §26.
 """
 
