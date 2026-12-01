@@ -12,8 +12,8 @@ Screens:
                     portrait layout when taller than wide
 - daily           — this week's calendar and the todo list beside the daily
                     animal (todos from the planner; example events)
-- bingo           — the bingo card chosen on the pane (config bingo_owner,
-                    bingo_size: 3x3, 4x4 or 5x5) from the planner's export
+- bingo           — the bingo card chosen on the pane (config bingo_card)
+                    from the planner's export, else a labelled example
 - placeholder     — proves the whole pipeline end to end
 - palette_test    — six solid color bands; verifies color mapping on the panel
 - dither_test     — gradients; judges dither quality
@@ -2256,7 +2256,7 @@ def _draw_twine(img: Image.Image, holes, joined: bool, cards_bottom: int,
 
 # ── bingo ─────────────────────────────────────────────────────────────────────
 # One of the planner's bingo cards, the one chosen on the pane: 3x3, 4x4
-# or 5x5 (DECISIONS §31, §33, §34). A done square gets a "dobber": a
+# or 5x5 (DECISIONS §31, §33, §35). A done square gets a "dobber": a
 # stippled disc with a solid rim in one ink, the summary still legible
 # over it.
 
@@ -2338,11 +2338,10 @@ def _fit_summary(d: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int, Y,
 
 def bingo(width: int, height: int) -> Image.Image:
     """The bingo card chosen on the pane (planner_source.get_bingo; the
-    stub's example card, labelled, without an export or that card)."""
+    stub's example card, labelled, with no card chosen or without it)."""
     import state
     cfg = state.load_config()
-    return _bingo(width, height, planner_source.get_bingo(
-        date.today(), cfg["bingo_owner"], cfg["bingo_size"]))
+    return _bingo(width, height, planner_source.get_bingo(date.today(), cfg["bingo_card"]))
 
 
 def _bingo(width: int, height: int, card: dict) -> Image.Image:
@@ -2353,18 +2352,21 @@ def _bingo(width: int, height: int, card: dict) -> Image.Image:
     m = X(DAILY_MARGIN)
     foot_top = _daily_footer(d, card, height, X, Y)
 
-    # Header: the card's title and its owner's tag left, the count right.
+    # Header: the card's name and its owner's tag left, the count right. A
+    # name too long for the row (people name cards) is cut with an ellipsis.
     f_title = _font(Y(52), style="display")
     top = Y(DAILY_MARGIN)
     mid = top + Y(BINGO_HEADER_H) // 2 - Y(8)
-    d.text((m, mid), card["title"], font=f_title, fill=BLACK, anchor="lm")
-    tag_x = m + int(d.textlength(card["title"], font=f_title)) + X(24)
-    _owner_tag(d, tag_x, mid - Y(23), X(72), Y(46), card["owner"], _font(Y(30)),
-               outline=max(1, X(4)))
     squares = card["squares"]
     done = sum(1 for sq in squares if sq["done"])
-    d.text((width - m, mid), f"{done} / {len(squares)}", font=_font(Y(40), style="display"),
-           fill=BLACK, anchor="rm")
+    count, f_count = f"{done} / {len(squares)}", _font(Y(40), style="display")
+    d.text((width - m, mid), count, font=f_count, fill=BLACK, anchor="rm")
+    room = (width - m - int(d.textlength(count, font=f_count)) - X(40)) - m - X(24) - X(72)
+    title = _fit(d, card["title"], f_title, room)
+    d.text((m, mid), title, font=f_title, fill=BLACK, anchor="lm")
+    tag_x = m + int(d.textlength(title, font=f_title)) + X(24)
+    _owner_tag(d, tag_x, mid - Y(23), X(72), Y(46), card["owner"], _font(Y(30)),
+               outline=max(1, X(4)))
 
     # The grid, edge to edge between the margins.
     rule = max(1, Y(BINGO_RULE))

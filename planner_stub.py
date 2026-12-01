@@ -1,5 +1,5 @@
 """EXAMPLE DATA, all made up: the fallback when the planner export is missing
-or unusable (or lacks the chosen bingo card), and the events until the
+or unusable (or no bingo card is chosen, or the export lacks it), and the events until the
 calendar feed exists (planner_source); `example: True` makes the screen say
 so. See DECISIONS §26.
 """
@@ -64,30 +64,25 @@ def get_planner(today: date) -> dict:
             "example": True}
 
 
-# A made-up 5x5 bingo card; a smaller card is its top-left 4x4 or 3x3, so
-# every size has a full second row (a line shows) and the 4x4 has an empty
-# square. One or two words each (the planner refuses more), "x" = done,
-# "" = an empty square.
+# A made-up 4x4 bingo card, the example the bingo screen draws: a full
+# second row (a line shows) and an empty square. One or two words each (the
+# planner refuses more), "x" = done, "" = an empty square.
 _BINGO = [
-    [("Run 10k", ""), ("Bake bread", "x"), ("Sea swim", ""), ("Ukulele", ""), ("Paint mural", "")],
-    [("Fix bike", "x"), ("Plant bulbs", "x"), ("Museum day", "x"), ("Camp out", "x"),
-     ("Learn knots", "x")],
-    [("Read books", ""), ("Make pasta", ""), ("Try climbing", "x"), ("Write letters", ""),
-     ("Pottery class", "")],
-    [("Live gig", ""), ("Hike peak", ""), ("", ""), ("New recipe", ""), ("Stargaze", "")],
-    [("Fly kite", ""), ("Kayak trip", ""), ("Learn chess", "x"), ("Night market", ""),
-     ("Pick berries", "")],
+    [("Run 10k", ""), ("Bake bread", "x"), ("Sea swim", ""), ("Ukulele", "")],
+    [("Fix bike", "x"), ("Plant bulbs", "x"), ("Museum day", "x"), ("Camp out", "x")],
+    [("Read books", ""), ("Make pasta", ""), ("Try climbing", "x"), ("Write letters", "")],
+    [("Live gig", ""), ("Hike peak", ""), ("", ""), ("New recipe", "")],
 ]
 
 
-def get_bingo(size: int) -> dict:
+def get_bingo() -> dict:
     """{"title", "owner" (tag), "size", "squares": [{row, col, summary,
     done}] in reading order, "example": True}: the shape
-    planner_source.get_bingo returns from the real export, as a size x size
-    card (3, 4 or 5). planner_source sets the owner and title to the pane's
-    choice."""
-    return {"title": "Together", "owner": "mk", "size": size,
+    planner_source.get_bingo returns from the real export. Drawn when no
+    card is chosen or the chosen one can't be had (DECISIONS §35)."""
+    n = len(_BINGO)
+    return {"title": "Example card", "owner": "mk", "size": n,
             "squares": [{"row": r, "col": c, "summary": _BINGO[r][c][0],
                          "done": _BINGO[r][c][1] == "x"}
-                        for r in range(size) for c in range(size)],
+                        for r in range(n) for c in range(n)],
             "example": True}

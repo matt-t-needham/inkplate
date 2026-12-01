@@ -189,6 +189,44 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 35. Person-made bingo cards, picked by person then name (2026-12-01)
+Matt's decision on the planner: cards are no longer the fixed fifteen
+`<owner>-<size>`. People make cards with a **name** and a fixed **size**
+(3, 4 or 5); an owner (matt, kass, together, jeremy, krista) can have any
+number of cards, including none. This replaces §34's owner/size choice.
+
+- **Export v3, redefined** (unreleased before this, so still
+  `schema_version` 3; the planner changes in step). Top level:
+  `schema_version, generated_at, cards, next_up, completed, calendar`.
+  `cards` is a list, possibly empty, of `{id, owner, name, size,
+  squares}`; no `title`. Validation: the id is 1-64 of `[A-Za-z0-9_-]`
+  and opaque (no owner/size check), ids are unique, the name is a string
+  that isn't blank, the owner is one of the five, the size is 3/4/5, and
+  the squares are as §33. A completed square names its `card` (and
+  `card_name`); that card must be in `cards` with the square's owner.
+  Anything else is an unusable export: stub + log, escalating (§31).
+- **Config.** `bingo_card`: a card id or null (default null), validated
+  by the id pattern; the API refuses anything else, and a bad value on
+  disk falls back to null with a warning. Old `bingo_owner`/`bingo_size`
+  keys are ignored on load and drop out at the next save. Meta records
+  `bingo_card` as before, so a new pick re-renders at the next wake.
+- **Drawing.** The chosen card, its name as the title (cut with an
+  ellipsis when it would run into the tag or the count) and its owner's
+  tag. No card chosen, or a chosen card the export lacks (deleted on the
+  planner), draws the stub's labelled 4x4 "Example card"; only the
+  missing choice logs a warning, since no choice is a normal state.
+- **Pane.** While Bingo is the screen: the person row (Matt, Kass,
+  Together, Jeremy, Krista), then that person's cards as buttons
+  labelled "Name · 5x5", selected by fill (aria-pressed) like the screen
+  buttons. The person row is a filter, never saved; it starts on the
+  chosen card's owner (Matt with none). A person without cards reads
+  "No cards — make one on planner.bix.computer". A note says when the
+  example card is showing: no usable export (with why) or no card picked.
+  The cards come from `GET /api/planner-cards` (`{cards: [{id, owner,
+  name, size}], problem}`), fetched with the state poll while Bingo is
+  up; its failures don't count towards the render's failure run, which
+  logs the same problem itself.
+
 ## 34. The pane chooses the bingo card; planner export v3 (2026-12-01)
 The planner site no longer says what the Inkplate shows: the Inkplate's
 own pane decides. The export moved to `schema_version` 3, which is v2
@@ -198,11 +236,11 @@ without the top-level `view` and `bingo_card`; the panel reads only v3
 - **Pane.** The screen switcher is Dashboard / Daily / Bingo. The
   "Planner" choice, which drew whatever the export's `view` asked for
   (§31), is gone, and with it `screens.drawn_screen` and meta's `drawn`.
-  While Bingo is the screen, the pane shows a card picker: one row of
-  segmented buttons for whose card (Matt, Kass, Together, Jeremy,
-  Krista) and one for its size (3x3, 4x4, 5x5), selected like the screen
-  buttons.
-- **Config.** `bingo_owner` (one of the five) and `bingo_size` (3, 4 or 5,
+  (Superseded by §35.) While Bingo is the screen, the pane shows a card
+  picker: one row of segmented buttons for whose card (Matt, Kass,
+  Together, Jeremy, Krista) and one for its size (3x3, 4x4, 5x5),
+  selected like the screen buttons.
+- **(Superseded by §35.) Config.** `bingo_owner` (one of the five) and `bingo_size` (3, 4 or 5,
   an int) in `config.json`, default Matt's 4x4. The API refuses anything
   else; a bad value on disk falls back to the default with a warning.
   The renderer records the card as `bingo_card` in `meta.json` while the
@@ -211,7 +249,7 @@ without the top-level `view` and `bingo_card`; the panel reads only v3
 - **Old config.** A saved `screen: "planner"` loads as `daily`: that is
   what it drew without an export or a bingo view, and the household
   hung it for the todos.
-- **A card the export lacks** (the planner normally writes all fifteen)
+- **(Superseded by §35.) A card the export lacks** (the planner normally writes all fifteen)
   is unusable data like any other: a logged warning, escalating as §31,
   and the stub's example card in the chosen owner and size, labelled
   "Example data". The stub's cards are the top-left 3x3, 4x4 or 5x5 of

@@ -103,10 +103,16 @@
   }
   .switcher button + button { border-left:1px solid var(--surface1); }
   .switcher button[aria-pressed="true"] { background:var(--mauve); color:#11111b; font-weight:700; }
-  /* The bingo card picker under it: whose card, then its size, a row each. */
+  /* The bingo card picker under it: whose cards (a filter), then those
+     cards by name, each its own button so a long list wraps. */
   .card-pick { flex-direction:column; align-items:flex-start; gap:8px; padding-top:10px; }
   .card-pick[hidden] { display:none; }
   .card-pick button { min-width:0; padding:0 12px; font-size:14px; }
+  #card-list { display:flex; flex-wrap:wrap; gap:8px; }
+  #card-list:empty { display:none; }
+  #card-list button { border:1px solid var(--surface1); border-radius:8px; }
+  #card-note { color:var(--subtext); font-size:13px; }
+  #card-note:empty { display:none; }
 </style>
 </head>
 <body>
@@ -119,7 +125,7 @@
   <div class="seg">
     <button type="button" data-screen="dashboard" aria-pressed="false">Dashboard</button>
     <button type="button" data-screen="daily" aria-pressed="false">Daily</button>
-    <button type="button" data-screen="bingo" aria-pressed="false" title="A bingo card from the planner, chosen below">Bingo</button>
+    <button type="button" data-screen="bingo" aria-pressed="false" title="A bingo card from the planner, chosen below by person, then name">Bingo</button>
   </div>
   <span class="msg" id="switch-msg"></span>
 </div>
@@ -131,11 +137,8 @@
     <button type="button" data-owner="jeremy" aria-pressed="false">Jeremy</button>
     <button type="button" data-owner="krista" aria-pressed="false">Krista</button>
   </div>
-  <div class="seg" role="group" aria-label="Card size">
-    <button type="button" data-size="3" aria-pressed="false">3x3</button>
-    <button type="button" data-size="4" aria-pressed="false">4x4</button>
-    <button type="button" data-size="5" aria-pressed="false">5x5</button>
-  </div>
+  <div id="card-list" role="group" aria-label="Their cards"></div>
+  <span id="card-note"></span>
   <span class="msg" id="card-msg"></span>
 </div>
 
@@ -334,11 +337,10 @@ async function setConfig(change, msgEl) {
 }
 document.querySelectorAll('.switcher button[data-screen]').forEach(b =>
   b.addEventListener('click', () => setConfig({screen: b.dataset.screen}, $('switch-msg'))));
+// The person row only filters the cards shown (never saved); it starts on
+// the chosen card's owner once the cards have loaded.
 document.querySelectorAll('#card-pick button[data-owner]').forEach(b =>
-  b.addEventListener('click', () => setConfig({bingo_owner: b.dataset.owner}, $('card-msg'))));
-document.querySelectorAll('#card-pick button[data-size]').forEach(b =>
-  b.addEventListener('click', () =>
-    setConfig({bingo_size: parseInt(b.dataset.size, 10)}, $('card-msg'))));
+  b.addEventListener('click', () => { pickOwner = b.dataset.owner; renderCards(); }));
 $('f-screen').addEventListener('change', e => {
   if (e.target.value) setConfig({screen: e.target.value}, $('save-msg'));
 });
@@ -347,10 +349,8 @@ function renderScreen(st) {
   document.querySelectorAll('.switcher button[data-screen]').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.screen === cfg.screen)));
   $('card-pick').hidden = cfg.screen !== 'bingo';
-  document.querySelectorAll('#card-pick button[data-owner]').forEach(b =>
-    b.setAttribute('aria-pressed', String(b.dataset.owner === cfg.bingo_owner)));
-  document.querySelectorAll('#card-pick button[data-size]').forEach(b =>
-    b.setAttribute('aria-pressed', String(parseInt(b.dataset.size, 10) === cfg.bingo_size)));
+  chosenCard = cfg.bingo_card;
+  if (cfg.screen === 'bingo') renderCards();
   const sel = $('f-screen');
   const patterns = st.screens.filter(s => !MAIN_SCREENS.includes(s));
   if (sel.options.length !== patterns.length + 1) {
@@ -360,6 +360,45 @@ function renderScreen(st) {
   if (document.activeElement !== sel) {
     sel.value = patterns.includes(st.config.screen) ? st.config.screen : '';
   }
+}
+
+// ── Bingo card picker: the planner's cards (api/planner-cards), filtered by
+// person, each a button labelled by name and size ──
+let planner = null;        // {cards, problem} once loaded
+let pickOwner = null;      // the person row's filter
+let chosenCard = null;     // config bingo_card
+let cardsKey = null;       // what the list was last drawn from
+async function loadCards() {
+  try {
+    planner = await api('GET', 'api/planner-cards');
+  } catch (e) {
+    planner = {cards: [], problem: 'could not load the cards (' + e.message + ')'};
+  }
+}
+function renderCards() {
+  if (!planner) return;
+  const chosen = planner.cards.find(c => c.id === chosenCard);
+  if (pickOwner === null) pickOwner = chosen ? chosen.owner : 'matt';
+  document.querySelectorAll('#card-pick button[data-owner]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.owner === pickOwner)));
+  const mine = planner.cards.filter(c => c.owner === pickOwner);
+  const key = JSON.stringify([mine, chosenCard, planner.problem]);
+  if (key === cardsKey) return;   // unchanged: keep the buttons (and focus)
+  cardsKey = key;
+  // Names are typed by people: textContent, never innerHTML.
+  $('card-list').replaceChildren(...mine.map(c => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${c.name} · ${c.size}x${c.size}`;
+    b.setAttribute('aria-pressed', String(c.id === chosenCard));
+    b.addEventListener('click', () => setConfig({bingo_card: c.id}, $('card-msg')));
+    return b;
+  }));
+  $('card-note').textContent =
+    planner.problem ? 'Showing the example card: ' + planner.problem
+    : !mine.length ? 'No cards — make one on planner.bix.computer'
+    : !chosen ? 'Showing the example card until you pick one'
+    : '';
 }
 
 function flash(el, text, ok) {
@@ -466,7 +505,9 @@ async function loadState() {
   try {
     const r = await fetch('api/state');
     if (!r.ok) throw new Error(r.status);
-    renderState(await r.json());
+    const st = await r.json();
+    if (st.config.screen === 'bingo') await loadCards();
+    renderState(st);
   } catch (e) {
     $('dev-dot').className = 'dot bad';
     $('dev-status').textContent = 'server unreachable';

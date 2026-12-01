@@ -12,7 +12,7 @@ Files written per render (atomically, tmp + replace):
   render/frame.png     — dithered.png turned to the panel's native 1600x1200
                          orientation: what the device downloads
   render/meta.json     — {rendered_at, screen, bingo_card (the pane's card
-                         while the screen is bingo, else null), rotation,
+                         id while the screen is bingo, else null), rotation,
                          image_version, render_ms}
 
 Rotation: the screen is drawn upright at whatever size the hanging calls for
@@ -34,7 +34,6 @@ from pathlib import Path
 
 import config
 import palette
-import planner_source
 import screens
 import state
 
@@ -120,7 +119,7 @@ def _bingo_card(cfg: dict) -> str | None:
     """The card the bingo screen draws, while it is the screen; else None."""
     if cfg["screen"] != "bingo":
         return None
-    return planner_source.card_id(cfg["bingo_owner"], cfg["bingo_size"])
+    return cfg["bingo_card"]
 
 
 def slot_window(now: datetime, minutes: int, anchor: str) -> tuple[datetime, datetime]:

@@ -56,14 +56,12 @@ def test_config_update_and_validation(client):
                                          "snow_location_name": "Timberline"})
     assert r.status_code == 200 and r.json()["show_snow"] is False
     assert client.post("/api/config", json={"snow_latitude": 95}).status_code == 400
-    # The bingo card: one of the five owners, size 3, 4 or 5 (an int).
-    r = client.post("/api/config", json={"bingo_owner": "krista", "bingo_size": 5})
-    assert r.status_code == 200
-    for bad in ({"bingo_owner": "bob"}, {"bingo_owner": ["matt"]}, {"bingo_size": 6},
-                {"bingo_size": "4"}, {"bingo_size": True}):
-        assert client.post("/api/config", json=bad).status_code == 400, bad
-    assert (state.load_config()["bingo_owner"], state.load_config()["bingo_size"]) == \
-        ("krista", 5)
+    # The bingo card: a card id (1-64 of [A-Za-z0-9_-]) or null.
+    assert client.post("/api/config", json={"bingo_card": "x" * 64}).status_code == 200
+    for bad in ("", "x" * 65, "a b", "a/b", ["c1"], 5):
+        assert client.post("/api/config", json={"bingo_card": bad}).status_code == 400, bad
+    assert state.load_config()["bingo_card"] == "x" * 64
+    assert client.post("/api/config", json={"bingo_card": None}).json()["bingo_card"] is None
 
 
 def test_rotation_config_and_portrait_frame(client):

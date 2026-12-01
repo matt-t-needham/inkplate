@@ -45,6 +45,7 @@ except OSError as e:
 
 import datasources  # noqa: E402
 import palette  # noqa: E402
+import planner_source  # noqa: E402
 import renderer  # noqa: E402
 import screens  # noqa: E402
 import state  # noqa: E402
@@ -103,6 +104,16 @@ async def api_state():
                             if checkins else None),
         "current": _current(cfg),
     }
+
+
+@app.get("/api/planner-cards")
+async def api_planner_cards():
+    """The planner's bingo cards for the pane's picker: {cards: [{id, owner,
+    name, size}], problem}. `problem` says why there are none to pick when
+    the export is missing or unusable (the panel then draws the example
+    card), else null (DECISIONS §35)."""
+    cards, problem = await asyncio.to_thread(planner_source.list_cards)
+    return {"cards": cards, "problem": problem}
 
 
 def _layout_summary(key: str | None) -> dict | None:
@@ -187,7 +198,7 @@ async def api_config(request: Request):
     allowed = {"refresh_minutes", "refresh_anchor", "screen", "rotation", "portrait_layout",
                "tethered", "tethered_poll_seconds",
                "latitude", "longitude", "location_name",
-               "animal_period_days", "bingo_owner", "bingo_size",
+               "animal_period_days", "bingo_card",
                "show_snow", "snow_latitude", "snow_longitude", "snow_location_name"}
     changes = {k: v for k, v in body.items() if k in allowed}
     if not changes:
