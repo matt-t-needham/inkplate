@@ -189,6 +189,31 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 40. A recent photo and an older one (2026-12-02)
+Matt: "It should pick one from the last two weeks, and one between 2 months
+and 18 months ago. If only one image is being displayed on the Inkplate, use
+the recent one." This amends the single 18-month window of §32 and §39; the
+junk filter, preview retries, store, failure and retry rules still hold.
+
+- **The first photo** (`pick`: the one that hangs alone, and the first slot
+  with two photos) is recent: taken in the last `PHOTO_RECENT_DAYS` (14)
+  days (`takenAfter`).
+- **The second photo** (`second`, two-photos mode only) is older: taken
+  between 18 and 2 calendar months ago (`PHOTO_OLDER_MONTHS`, Immich
+  `takenAfter` + `takenBefore`). It is never the first's asset.
+- **Each slot has its own search** (`_pick_photo(day, slot, exclude)`), so
+  one-photo mode asks only for the recent one, and a second asked for
+  later the same day is the older one. Next photo re-picks the recent one;
+  Next photos re-picks both, each from its own window.
+- **Fallbacks**, when a window has no usable camera photo (the manager's
+  assumption, kept simple; each step is logged at INFO):
+  recent: last 14 days, then 2-18 months, then any date;
+  older: 2-18 months, then anything before 2 months, then any date. A
+  quiet fortnight still shows a photo rather than none.
+- **A failed second** after a new first leaves the first hanging alone,
+  warned once and retried after `PHOTO_RETRY_S`, as §39's "only one usable
+  photo" did.
+
 ## 39. Two photos on the line, and a Next photo button (2026-12-02)
 Matt asked for a "next photos" button like the animal one, with the option
 of two photos on the line instead of one animal and one photo, and for the
