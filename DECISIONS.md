@@ -189,6 +189,66 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 38. The portrait daily screen: a washing line (2026-12-02)
+Matt chose "Washing line, arrangement 2" from the mockups: a whimsical
+look, and the calendar gets the room. It replaces §30's and §32's
+portrait layout (the week down the left half, the caption, the twine
+down the right). Landscape is unchanged.
+
+- **The line** is a twine sagging across the top. On its left the print
+  and the day's photo hang side by side as polaroids, each held by a
+  yellow clothes peg outlined in black; on its right the open todos hang
+  as a chain of fixed-size cards (306x96, tag and up to two lines of
+  26 px text, a done one faded and struck through with its date), the
+  top card on a short string from a peg, each next one from the card
+  above by a knotted string. At most 4 cards: past that the 4th reads
+  "+N more", N the rows it stands for (the list's selection, §36,
+  unchanged). At the smallest line they hang as two chains of two, so
+  a packed week's line stays as low as the old header.
+- **The line grows into spare height.** Its scale s runs 1.0 to 1.75
+  (at 1.0 the print card is 210 px wide and the photo 236). s is the
+  largest step of 0.01 that still leaves the week its natural height,
+  every event shown: a quiet week gets big pictures, a packed one s = 1.
+  As s grows the photo drops lower on its own string through a punched
+  hole (by half the print's height at 1.75), so the pair fills height
+  rather than width.
+- **Polaroids** are drawn by the existing pipeline at their final size
+  (the picture resized once from its source). Border and foot are
+  shares of the card's width (7%, 30%), as in the mockup. The window
+  keeps the picture's shape within limits: a print outside 0.7-1.3 is
+  shown whole on white; a photo is cropped to 1.0-4:3, so a portrait
+  photo is square as in the mockup, cut mostly from the bottom (30% of
+  the cut from the top), where faces aren't. Either polaroid hangs alone
+  when the other is missing.
+- **The print's foot** says what the caption said, by hand: the common
+  name, then "<native range> - <year>" ("Northern Hemisphere -
+  1700-1880"), a leading "the" dropped. A missing field drops its part
+  and the " - "; never a placeholder. The wording lives in
+  `_print_foot`. The photo's foot is unchanged (place / date, §32).
+- **The caption block and any date header are gone.** The polaroid's
+  foot carries the name; today is marked in the week.
+- **The week**: two columns under the line, Mon-Thu and Fri-Sun,
+  divided by a dashed rule (no rule under the line). Fixed sizes at
+  every load: 52 px rows, 28 px titles, 21 px Michroma times (ALL DAY
+  smaller), 34 px outline tags in the owners' colours (J's green left
+  as it is), Michroma day number and weekday. Text never shrinks: a
+  title that doesn't fit is cut after a whole word with an ellipsis,
+  else mid-word. A column that doesn't fit makes its fullest day give
+  up a row at a time, its last row becoming "+N more" (serif italic);
+  no row is cut in half, and no day goes below two rows while a fuller
+  one can give more. Spare height is shared between the days, at most
+  70 px per gap. An empty day says "Nothing on".
+- **Today** is a black disc behind its number: a shape, not a colour.
+- **Past days** are drawn normally, then faded by laying a 1 px white
+  checker over the block, knocking out half the ink. The checker is pure
+  paper on pure ink, so Floyd-Steinberg passes it through unchanged (as
+  the bingo dobber's stipple, §31); checked on the dithered previews:
+  past days read as faded but every letter holds. This replaces
+  `DAILY_FADED` grey for portrait days; landscape keeps the grey.
+- **Notes**: the offline marker (§31, §37) and the "Example data" /
+  "Example events" label sit in one row just under the line, at the
+  left, and the week starts below them.
+
 ## 37. Real calendar events from Google, via the planner (2026-12-01)
 Matt's decisions: the daily screen's week shows Matt's and Kass's real
 Google calendars, read from their **secret iCal URLs**. The **planner**
@@ -359,7 +419,8 @@ v2. A v1 file is unusable (stub + log, §31): the two deploy together.
   neither gets yellow's black outer edge.
 
 ## 32. A photo from Immich under the print (2026-11-23)
-The portrait daily view hangs a second polaroid on the same twine: one
+(Its place and the pair layout superseded by §38; the source, choosing,
+failure and foot rules still hold.) The portrait daily view hangs a second polaroid on the same twine: one
 photo a day from the household's Immich, under the animal print, per the
 mockup Matt approved (two cards on one string). Landscape is unchanged.
 
@@ -463,7 +524,7 @@ mapping and validation rules) and never reads the planner's database.
   slot. Daily now shows the real todos too. Dashboard is unchanged.
 
 ## 30. The portrait daily screen: a polaroid on twine (2026-11-23)
-The portrait daily view is relaid from a mockup Matt approved. Landscape
+(Layout superseded by §38; placement below still holds.) The portrait daily view is relaid from a mockup Matt approved. Landscape
 is unchanged.
 
 - **The week fills the left half**, from the top margin to just above the

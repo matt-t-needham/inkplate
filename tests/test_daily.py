@@ -40,16 +40,6 @@ def test_daily_and_dashboard_placements_are_independent(data_dir, fake_data):
     assert screens.daily(1600, 1200).tobytes() == day.tobytes()
 
 
-def test_daily_renders_without_a_print(data_dir, fake_data):
-    planner = {"events": [{"date": "2026-11-16", "time": "09:00", "owner": "m",
-                           "title": "Short"}], "todos": {}}
-    missing = {**fake_data["animal"], "path": str(data_dir / "gone.jpg")}
-    for animal in (None, missing):
-        img, _ = screens._daily(1200, 1600, animal, planner, date(2026, 11, 16))
-        # the art's half is paper
-        assert img.crop((600, 0, 1200, 1600)).getextrema() == ((255, 255),) * 3
-
-
 def _ink_runs(img, x0, x1):
     """Vertical runs of rows with any ink between x0 and x1."""
     runs, start = [], None
@@ -68,7 +58,7 @@ def test_sparse_days_keep_their_date_column_clear_of_the_next_day():
     weekday: the next day's date starts below the weekday label."""
     planner = {"events": [{"date": "2026-11-16", "time": "09:00", "owner": "m",
                            "title": "x"}], "todos": {}}
-    img, _ = screens._daily(1200, 1600, None, planner, date(2026, 11, 18))
+    img, _ = screens._daily(1600, 1200, None, planner, date(2026, 11, 18))
     x = screens.DAILY_MARGIN + 4
     # Date number and weekday label per day: if a date runs into the previous
     # day's weekday label, two runs merge and the count drops.
@@ -112,8 +102,9 @@ def _week_planner(monday):
 
 
 def test_days_before_today_are_faded_and_the_rest_full_strength():
+    """Landscape: days before today in DAILY_FADED."""
     monday = date(2026, 11, 16)
-    img, _ = screens._daily(1200, 1600, None, _week_planner(monday), monday + timedelta(days=3))
+    img, _ = screens._daily(1600, 1200, None, _week_planner(monday), monday + timedelta(days=3))
     x = screens.DAILY_MARGIN + 4
     numerals = _ink_runs(img, x, x + 70)[::2]            # date number, weekday, ...
     assert len(numerals) == 7
@@ -124,7 +115,7 @@ def test_days_before_today_are_faded_and_the_rest_full_strength():
 
 def test_date_number_top_is_level_with_the_first_events_capitals():
     monday = date(2026, 11, 16)
-    img, _ = screens._daily(1200, 1600, None, _week_planner(monday), monday)
+    img, _ = screens._daily(1600, 1200, None, _week_planner(monday), monday)
     x = screens.DAILY_MARGIN + 4
     numeral = _ink_runs(img, x, x + 70)[0]
     time_top = _ink_runs(img, x + 84, x + 150)[0][0]     # "11:00" in the time column
@@ -140,20 +131,138 @@ def _sheet(tmp_path, name, size, ink, fill=(30, 30, 30), paper=(238, 234, 224)):
     return str(path)
 
 
-POLAROID_PLANNER = {
-    "events": [{"date": "2026-11-16", "time": "09:00", "owner": "m",
-                "title": "A long title that wraps onto a second line"}],
-    "todos": {"open": [{"owner": o, "title": "Something to do"} for o in ("m", "k", "mk") * 2],
-              "done": [{"owner": "m", "title": "Done", "date": "2026-11-15"}] * 3}}
+# ── portrait: the washing line (DECISIONS §38) ────────────────────────────────
+
+WEDNESDAY = date(2026, 11, 18)
+MONDAY = date(2026, 11, 16)
 
 
-def test_polaroids_hang_between_caption_and_list_and_draw_over_neither(monkeypatch, tmp_path):
-    """Portrait: whatever the print's and the photo's shapes, one card or
-    two, the cards sit below the caption and above the todo list, and
-    nothing of the cards, their shadows, writing or the twine lands on the
-    caption, the list or the calendar: the page drawn with the polaroids
-    differs from it drawn without only on paper. (Was the one-card test;
-    the day's photo now hangs under the print, DECISIONS §32.)"""
+def _events(per_day, title="Event"):
+    """per_day[i] events on the week's day i, each with a unique title."""
+    return [{"date": (MONDAY + timedelta(days=i)).isoformat(), "time": f"{8 + j % 12:02d}:00",
+             "all_day": False, "owner": "m", "title": f"{title} {i}.{j}"}
+            for i, n in enumerate(per_day) for j in range(n)]
+
+
+def _texts(monkeypatch):
+    """Every string drawn from now on."""
+    from PIL import ImageDraw
+    drawn, real = [], ImageDraw.ImageDraw.text
+
+    def spy(self, xy, text, *a, **k):
+        drawn.append(text)
+        return real(self, xy, text, *a, **k)
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", spy)
+    return drawn
+
+
+def _chosen(monkeypatch):
+    """Each line _choose_line picks, with what it was given."""
+    lines, real = [], screens._choose_line
+
+    def spy(*a):
+        lines.append((real(*a), a))
+        return lines[-1][0]
+    monkeypatch.setattr(screens, "_choose_line", spy)
+    return lines
+
+
+def _pictures(tmp_path):
+    animal = {"path": _sheet(tmp_path, "plate", (1500, 1800), (300, 300, 1200, 1500)),
+              "common_name": "fox", "native": "the Northern Hemisphere", "year": "1864"}
+    photo = {"id": "a", "path": _sheet(tmp_path, "p", (1920, 1440), (0, 0, 1920, 1440), (90, 120, 60)),
+             "place": "Portland, Oregon", "taken": "2026-08-19"}
+    return animal, photo
+
+
+def test_line_grows_into_the_height_the_week_leaves_and_no_further(monkeypatch, tmp_path):
+    """A quiet week gets the largest line, a packed one the smallest; in
+    between, the largest step that still leaves the week its natural
+    height, so every event shows."""
+    animal, photo = _pictures(tmp_path)
+    lines = _chosen(monkeypatch)
+    lo, hi = screens.LINE_S
+    for per_day, want in (([1] * 7, hi), ([12] * 7, lo)):
+        screens._daily(1200, 1600, animal, {"events": _events(per_day), "todos": {}}, WEDNESDAY, photo)
+        assert lines[-1][0].s == want, per_day
+    texts = _texts(monkeypatch)
+    week = [4] * 7
+    screens._daily(1200, 1600, animal, {"events": _events(week), "todos": {}}, WEDNESDAY, photo)
+    line, (days, cards, items, gap) = lines[-1]
+    assert lo < line.s < hi
+    assert not [t for t in texts if t.endswith(" more")]               # all shown
+    room = screens.WEEK_BOTTOM - screens._natural_week(days)
+    assert line.bottom + gap <= room
+    bigger = screens._line_layout(line.s + screens.LINE_S_STEP, cards, items)
+    assert bigger.bottom + gap > room
+
+
+def test_a_day_that_does_not_fit_ends_with_how_many_it_hides(monkeypatch):
+    """Rows never shrink: a day one event past what fits gives up a row,
+    its last saying "+2 more" (the two it can't show); one event fewer
+    shows them all, with no "+N more"."""
+    texts = _texts(monkeypatch)
+    shown = {}
+    for n in range(14, 30):
+        texts.clear()
+        screens._daily(1200, 1600, None, {"events": _events([n]), "todos": {}}, WEDNESDAY)
+        more = [t for t in texts if t.endswith(" more")]
+        titles = [t for t in texts if t.startswith("Event 0.")]
+        if more:
+            assert more == ["+2 more"] and len(titles) == n - 2, (n, more, len(titles))
+            assert shown[n - 1] == n - 1                                # the boundary
+            break
+        shown[n] = len(titles)
+    else:
+        raise AssertionError("no day overflowed")
+
+
+def test_at_most_four_todo_cards_the_last_counting_the_rest(monkeypatch):
+    texts = _texts(monkeypatch)
+    four = [{"owner": o, "title": f"Todo {o}"} for o in ("m", "k", "mk", "j")]
+    screens._daily(1200, 1600, None, {"events": [], "todos": {"open": four}}, WEDNESDAY)
+    assert [t for t in texts if t.startswith("Todo ")] == [f"Todo {o}" for o in ("m", "k", "mk", "j")]
+    assert not [t for t in texts if t.endswith(" more")]
+    texts.clear()
+    done = [{"owner": "m", "title": "Done one", "date": "2026-11-17"}]
+    five = four + [{"owner": "kr", "title": "Todo kr"}]
+    screens._daily(1200, 1600, None, {"events": [], "todos": {"open": five, "done": done}}, WEDNESDAY)
+    assert [t for t in texts if t.startswith(("Todo ", "Done "))] == ["Todo m", "Todo k", "Todo mk"]
+    assert "+3 more" in texts                                            # kr, j and the done one
+
+
+def test_print_foot_says_name_then_where_and_when_without_placeholders():
+    full = {"common_name": "grey heron", "native": "the Northern Hemisphere", "year": "1700-1880"}
+    assert screens._print_foot(full) == ("Grey heron", "Northern Hemisphere - 1700-1880")
+    assert screens._print_foot({**full, "year": None}) == ("Grey heron", "Northern Hemisphere")
+    assert screens._print_foot({**full, "native": ""}) == ("Grey heron", "1700-1880")
+    assert screens._print_foot({"common_name": "fox"}) == ("Fox", None)
+
+
+def test_only_days_before_today_are_greyed_by_a_checker(monkeypatch):
+    """Past days lose every pixel with x + y even (pure white), so the
+    dither keeps them as an exact half-tone; today and later keep theirs."""
+    blocks, real = [], screens._plan_week
+    monkeypatch.setattr(screens, "_plan_week", lambda days, h: blocks.append(real(days, h)) or blocks[-1])
+    lines = _chosen(monkeypatch)
+    img, _ = screens._daily(1200, 1600, None, {"events": _events([2] * 7), "todos": {}}, WEDNESDAY)
+    line, (_, _, _, gap) = lines[-1]
+    y0 = line.bottom + gap
+    for (x, w), col, first in zip(screens.WEEK_COLS, blocks, (0, 4)):
+        for i, b in enumerate(col):
+            px = img.load()
+            even = [px[x_, y_] for y_ in range(round(y0 + b.y), round(y0 + b.y + b.h))
+                    for x_ in range(x, x + w) if (x_ + y_) % 2 == 0]
+            inked = any(p != (255, 255, 255) for p in even)
+            assert inked == (MONDAY + timedelta(days=first + i) >= WEDNESDAY), (first + i)
+
+
+def test_the_line_never_draws_over_the_week_or_the_notes(monkeypatch, tmp_path):
+    """Whatever the print's and the photo's shapes, one card or two, the
+    line and everything on it (corners, shadows, strings, pegs) lands
+    above the week and clear of the offline marker under it: the page
+    drawn with the line differs from it drawn without only on paper,
+    above the line's bottom."""
     from PIL import ImageChops
     plates = {"tall": _sheet(tmp_path, "tall", (500, 1800), (180, 200, 320, 1600)),
               "wide": _sheet(tmp_path, "wide", (2400, 600), (150, 220, 2250, 420))}
@@ -162,83 +271,47 @@ def test_polaroids_hang_between_caption_and_list_and_draw_over_neither(monkeypat
                        "place": "Brooklyn Bridge, New York, United States", "taken": "2026-08-19"},
               "wide": {"id": "b", "path": _sheet(tmp_path, "p-wide", (2560, 1440), (0, 0, 2560, 1440), (90, 120, 60)),
                        "place": None, "taken": "2026-08-19"}}
-    real = screens._draw_polaroids
-    for plate, path in plates.items():
-        animal = {"path": path, "common_name": "fox", "sci_name": "Vulpes vulpes",
-                  "native": "the Northern Hemisphere", "year": "1864", "place": "Amsterdam"}
-        for shot, photo in photos.items():
-            case = (plate, shot)
-            monkeypatch.setattr(screens, "_draw_polaroids", real)
-            img, art = screens._daily(1200, 1600, animal, POLAROID_PLANNER, date(2026, 11, 16), photo)
-            monkeypatch.setattr(screens, "_draw_polaroids", lambda *a: (0, 0, 0, 0))
-            bare, _ = screens._daily(1200, 1600, animal, POLAROID_PLANNER, date(2026, 11, 16), photo)
-
-            drawn = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
-            page_ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
-            assert ImageChops.multiply(drawn, page_ink).getbbox() is None, case
-            assert drawn.getbbox()[0] >= screens.DAILY_CAL_RIGHT, case
-
-            right_ink = page_ink.crop((600, 0, 1200, 1600))
-            caption_bottom = right_ink.crop((0, 0, 600, 600)).getbbox()[3]
-            list_top = 600 + right_ink.crop((0, 600, 600, 1600)).getbbox()[1]
-            x0, y0, x1, y1 = art.rect
-            assert caption_bottom < y0 and y1 < list_top and 600 < x0 and x1 <= 1200, (case, art.rect)
-            if shot is None:
-                # Shown at a real size, limited by the photo's width or the room's height.
-                assert (x1 - x0 >= 500) if plate == "wide" else (y1 - y0 >= 600), (case, art.rect)
+    todos = {"open": [{"owner": o, "title": "Something to do that wraps"} for o in ("m", "k", "mk", "j", "kr")]}
+    real = screens._draw_line
+    lines = _chosen(monkeypatch)
+    for per_day in ([1] * 7, [12] * 7):        # the largest line and the smallest
+        planner = {"events": _events(per_day), "todos": todos, "stale": "Calendar offline",
+                   "example_events": True}
+        for plate, path in plates.items():
+            animal = {"path": path, "common_name": "fox", "native": "the Northern Hemisphere",
+                      "year": "1864"}
+            for shot, photo in photos.items():
+                case = (per_day[0], plate, shot)
+                monkeypatch.setattr(screens, "_draw_line", real)
+                img, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, photo)
+                line = lines[-1][0]
+                monkeypatch.setattr(screens, "_draw_line", lambda *a: None)
+                bare, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, photo)
+                drawn = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
+                page_ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
+                assert ImageChops.multiply(drawn, page_ink).getbbox() is None, case
+                assert drawn.getbbox()[3] <= round(line.bottom), (case, drawn.getbbox(), line.bottom)
 
 
 def test_no_photo_hangs_the_print_alone_and_no_print_hangs_the_photo_alone(tmp_path):
-    """A photo that can't be read draws exactly the single-print page; with
-    no print the photo still hangs, alone."""
-    animal = {"path": _sheet(tmp_path, "plate", (2400, 600), (150, 220, 2250, 420)),
-              "common_name": "fox"}
-    photo = {"id": "a", "path": _sheet(tmp_path, "p", (1440, 1920), (0, 0, 1440, 1920), (90, 120, 60)),
-             "place": "Portland, Oregon", "taken": "2026-08-19"}
-    today = date(2026, 11, 16)
-    alone, _ = screens._daily(1200, 1600, animal, POLAROID_PLANNER, today, None)
+    """A photo that can't be read draws exactly the print-only page; with
+    no print the photo still hangs, alone; with neither, nothing hangs."""
+    animal, photo = _pictures(tmp_path)
+    planner = {"events": [], "todos": {}}
+    alone, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, None)
     gone = {**photo, "path": str(tmp_path / "gone.jpg")}
-    assert screens._daily(1200, 1600, animal, POLAROID_PLANNER, today, gone)[0].tobytes() == alone.tobytes()
-    img, art = screens._daily(1200, 1600, None, POLAROID_PLANNER, today, photo)
+    assert screens._daily(1200, 1600, animal, planner, WEDNESDAY, gone)[0].tobytes() == alone.tobytes()
+    img, art = screens._daily(1200, 1600, None, planner, WEDNESDAY, photo)
     assert any(g > r + 30 for _, (r, g, b) in img.crop(art.rect).getcolors(1 << 20))
-
-
-def test_tucked_second_card_keeps_its_whole_photo_visible(monkeypatch, tmp_path):
-    """When the pair is too tall the second card tucks under the first,
-    which is drawn on top and may cover only its top border: the second
-    card's photo shows as much with the first card hung over it as
-    without, at both tilts."""
-    # Both cards at full width, where the opposite tilts reach furthest.
-    animal = {"path": _sheet(tmp_path, "plate", (2400, 600), (150, 220, 2250, 420)),
-              "common_name": "fox"}
-    red = _sheet(tmp_path, "red", (1440, 1920), (0, 0, 1440, 1920), (255, 0, 0), (255, 0, 0))
-    photo = {"id": "a", "path": red, "place": "Portland, Oregon", "taken": "2026-08-19"}
-    layouts, pair_layout = [], screens._pair_layout
-    monkeypatch.setattr(screens, "_pair_layout", lambda *a: layouts.append(pair_layout(*a)) or layouts[-1])
-
-    def red_shown(hang_first: bool) -> int:
-        hang, calls = screens._hang, []
-
-        def spy(img, card, *a):     # the second card is hung first, then the first over it
-            calls.append(card)
-            return hang(img, card, *a) if hang_first or len(calls) == 1 else (0, 0, 0, 0)
-        monkeypatch.setattr(screens, "_hang", spy)
-        img, _ = screens._daily(1200, 1600, animal, POLAROID_PLANNER, date(2026, 11, 16), photo)
-        monkeypatch.setattr(screens, "_hang", hang)
-        return sum(1 for r, g, b in img.getdata() if r > 150 and g < 60 and b < 60)
-
-    alone, under = red_shown(False), red_shown(True)
-    (_, joined), _ = layouts
-    assert not joined                                        # this pair has to tuck
-    assert alone - under < 40, (alone, under)                # antialiasing at most
+    missing = {**animal, "path": str(tmp_path / "gone.jpg")}
+    assert screens._daily(1200, 1600, missing, planner, WEDNESDAY, None)[1] is None
 
 
 def test_long_place_shrinks_to_the_smallest_size_then_drops_its_region():
     from PIL import Image, ImageDraw
     d = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    ident = lambda v: v
     place = "Brooklyn Bridge, New York"
-    big, small = screens.POLAROID_HAND_SIZES
-    w = d.textlength(place, font=screens._hand(small, screens.POLAROID_HAND_PLACE_W))
-    assert screens._fit_place(d, place, w, 1, ident) == (place, small)
-    assert screens._fit_place(d, place, w - 1, 1, ident) == ("Brooklyn Bridge", big)
+    big, small = 36, 28
+    w = d.textlength(place, font=screens._hand(small, screens.POLAROID_HAND_W[0]))
+    assert screens._fit_place(d, place, w, (big, small)) == (place, small)
+    assert screens._fit_place(d, place, w - 1, (big, small)) == ("Brooklyn Bridge", big)
