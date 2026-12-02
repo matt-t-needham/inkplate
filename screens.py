@@ -10,8 +10,9 @@ Screens:
 - dashboard       — the real thing: weather, daily 1800s animal engraving,
                     seasonal snow report; its own
                     portrait layout when taller than wide
-- daily           — this week's calendar and the todo list beside the daily
-                    animal (todos from the planner; example events)
+- daily           — this week's calendar and the todos with the daily
+                    animal (in portrait, a washing line with the day's
+                    photo too); events and todos from the planner
 - bingo           — the bingo card chosen on the pane (config bingo_card)
                     from the planner's export, else a labelled example
 - placeholder     — proves the whole pipeline end to end
@@ -379,7 +380,7 @@ DEFAULT_PORTRAIT_LAYOUT = "hero"
 # art box adds its key here.
 LANDSCAPE_LAYOUT = "landscape"
 # The daily screen's art, in landscape only: in portrait the print hangs
-# whole as a polaroid, with no art box to place it in (DECISIONS §30).
+# whole as a polaroid, with no art box to place it in (DECISIONS §30, §38).
 DAILY_LAYOUT = "daily"
 ART_LAYOUTS = (LANDSCAPE_LAYOUT, *PORTRAIT_LAYOUTS, DAILY_LAYOUT)
 ART_LAYOUT_NAMES = {"landscape": "landscape layout", "hero": "portrait hero layout",
@@ -1421,52 +1422,72 @@ DAILY_FADED = (110, 110, 110)
 DAILY_FADE = 0.15          # the art fades in over this share of its box
 DAILY_LANDSCAPE_ART_X = 1060
 DAILY_LIST_X = 620         # landscape: the todo list's left edge
-DAILY_LIST_GAP = 28        # portrait: between the calendar and the list
 DAILY_MARGIN = 40
 DAILY_OPEN_PER_OWNER = 2   # open todos shown per owner, at most ...
-DAILY_OPEN_MAX = 6         # ... this many in all (the portrait list's height) ...
+DAILY_OPEN_MAX = 6         # ... this many in all ...
 DAILY_DONE_MAX = 3         # ... then at most this many done, newest first
 DAILY_DAY_MAX_EVENTS = 4   # lines per day before it is squeezed to fit
 DAILY_EVENT_ROW_H = 36
 DAILY_TODO_ROW_H = 58
 
 
-# Portrait (DECISIONS §30): the calendar fills the left half, the todo list
-# sits at the bottom right, and the print hangs between it and the caption
-# as a polaroid on twine, shown whole. Layout px of the 1200x1600 frame.
-DAILY_CAL_RIGHT = 572
-DAILY_TODO_X = 632
-DAILY_TODO_RIGHT = 1168
-POLAROID_CX = 900          # the card's centre
-POLAROID_BOTTOM = 1000     # the card's lowest point (and above the list)
-POLAROID_CLEAR = 30        # below the caption, above the todo list
-POLAROID_PHOTO_MAX_W = 500
-POLAROID_SIDE, POLAROID_TOP, POLAROID_FOOT = 20, 34, 80   # the card's borders
-POLAROID_TILT = -1.5       # degrees, clockwise positive (the mockup's sense)
+# Portrait (DECISIONS §38): a washing line across the top, the week below
+# it in two columns. Layout px of the 1200x1600 frame, scaled by X/Y.
+# The line: a twine sagging across the frame, with the print and the
+# day's photo as polaroids pegged on its left and the todo cards hanging
+# in a chain from its right. Its scale s grows the polaroids into whatever
+# height the week doesn't need.
+LINE_S = (1.0, 1.75)       # the line's scale: a packed week, a quiet one
+LINE_S_STEP = 0.01
+LINE_Y, LINE_SAG = 40, 56  # the line's ends, and its sag per unit of s
+LINE_X, LINE_RIGHT = 24, 1176
+LINE_PRINT_W, LINE_PHOTO_W = 210, 236   # the cards' widths per unit of s
+LINE_CARD_GAP = 24         # between print and photo, per unit of s
+LINE_TILTS = (-3.0, 2.0)   # print, photo; degrees, clockwise positive
+LINE_HANG = 8              # a card's top, above the line (per unit of s)
+LINE_SHADOW = 16           # room under a card for its soft shadow (POLAROID_SHADOW)
+LINE_DROP = 0.5            # at the largest s the photo hangs this share of the print lower
+LINE_DROP_STRING = 12      # a drop this long or longer hangs on its own string
+LINE_WEIGHT = 1.25         # the line's twine, against a string's
+POLAROID_PAD, POLAROID_FOOT = 0.07, 0.30   # border and foot, shares of the card's width
+POLAROID_CONTEXT = 0.16    # sheet kept around the print's subject, share of its longer side
+# The window's shape (w/h) is the picture's own, kept within these: a
+# print outside them is shown whole on white; a photo is cropped, so a
+# portrait one is square, as in the approved mockup (the line stays low).
+POLAROID_ASPECTS = {"print": (0.7, 1.3), "photo": (1.0, 4 / 3)}
+POLAROID_CROP_TOP = 0.3    # a photo cut down loses this share of the cut from its top
 POLAROID_INK = (46, 42, 39)          # #2e2a27: card outline, hole rims
 POLAROID_HOLE = (232, 228, 223)      # #e8e4df
-POLAROID_HOLE_R = 4.5
-POLAROID_HOLE_IN = 11                # hole centres, inside the top and bottom edges
 POLAROID_SHADOW = ((4, 6), 9, 0.20)  # offset, blur, opacity
-TWINE_OUTLINE, TWINE_CORE, TWINE_PLY = (90, 58, 29), (201, 159, 100), (134, 89, 45)
-TWINE_TOP_X = 650          # where the twine comes in over the top border
-TWINE_SS = 2               # supersampling for the card and the twine
-# The day's photo hangs on the same twine under the print (DECISIONS §32),
-# laid out as the agreed mockup's sizePair: the pair stacked from under the
-# caption, the second card tucking under the first before either shrinks.
-POLAROID_PHOTO_FOOT = 108            # the photo card's foot carries where and when
-POLAROID_PAIR_TILTS = (-1.5, 1.8)    # print, photo; degrees, clockwise positive
-POLAROID_PAIR_GAP = 24               # between the cards when there is room
-POLAROID_PAIR_SPREAD = (6, 22)       # each card's offset from POLAROID_CX: apart, tucked
-POLAROID_TUCK = 30                   # the second card may tuck this far under the first
-POLAROID_TUCK_CLEAR = 4              # ... but the first stays this far above its photo
-POLAROID_EDGE = 8                    # a card's turned corner stays this far inside the frame
-TWINE_PAIR_BOW = 8                   # the run between the two cards
-POLAROID_HAND_SIZES = (36, 28)       # the place: largest that fits, down to the smaller
-POLAROID_HAND_DATE = 27
-POLAROID_HAND_PLACE_W, POLAROID_HAND_DATE_W = 600, 500   # Caveat weights
+POLAROID_HAND = ((0.36, 0.28), 0.26, 0.20)  # foot shares: big line (largest, smallest), small line, its floor
+POLAROID_HAND_W = (600, 500)         # Caveat weights: big line, small line
 POLAROID_HAND_INK = (20, 20, 20)
 POLAROID_HAND_TURN = 1.0             # degrees anticlockwise, the writing on the foot
+TWINE_OUTLINE, TWINE_CORE, TWINE_PLY = (90, 58, 29), (201, 159, 100), (134, 89, 45)
+TWINE_SS = 2               # supersampling for the cards and the twine
+PEG = (20, 58, 26, 5)      # a peg's width, height, reach above the line, corner radius
+CHAIN_W, CHAIN_H = 306, 96 # a todo card, fixed size
+CHAIN_LINK = 26            # the string between two cards
+CHAIN_GAP = 16             # between two chains side by side
+CHAIN_MAX = 4              # cards shown; past it the last says "+N more"
+CHAIN_ONE_W = 330          # one chain: at most this wide
+CHAIN_TEXT, CHAIN_DATE, CHAIN_PAD = 26, 22, 14
+CHAIN_SHADOW = 8
+# The week: fixed row sizes at every load; a day that doesn't fit gives up
+# rows and ends "+N more". Text is never shrunk.
+WEEK_BOTTOM = 1580
+WEEK_GAP = 24              # between the line and the week
+WEEK_RULE_X = 600
+WEEK_COLS = ((24, 560), (616, 560))   # x, width: Mon-Thu, Fri-Sun
+WEEK_ROW, WEEK_PAD, WEEK_HEAD = 52, 4, 86   # a row; under a day's rows; a day at least
+WEEK_DAY_GAP, WEEK_SPREAD_MAX = 18, 70      # between days; spare height added per gap, at most
+WEEK_MIN_ROWS = 2          # a day keeps this many rows before a fuller one gives up more
+WEEK_NUM, WEEK_WD = 40, 14 # day number and weekday (Michroma)
+WEEK_DAY_W = 88            # the day number's column
+WEEK_TIME, WEEK_TIME_W = 21, 104   # time (Michroma), and its column
+WEEK_ALLDAY = 15
+WEEK_TAG_W, WEEK_TAG_H, WEEK_TAG_FONT = 48, 34, 20
+WEEK_TEXT, WEEK_MORE = 28, 26      # title; "+N more" and "Nothing on" (serif italic)
 
 
 def _daily_art_box(width: int, height: int):
@@ -1488,9 +1509,9 @@ def _week(today: date) -> list[date]:
 def _todo_rows(todos: dict) -> list[tuple[dict, bool]]:
     """The list's rows as (item, done): up to DAILY_OPEN_PER_OWNER open
     items per owner, interleaved M, K, MK, J, KR, at most DAILY_OPEN_MAX
-    of them, then the DAILY_DONE_MAX most recently done. The caps keep the
-    portrait list from climbing into the polaroids: the export has one
-    open item per owner, so all five show."""
+    of them, then the DAILY_DONE_MAX most recently done. The export has
+    one open item per owner, so all five show (the portrait chain then
+    shows the first few, _todo_cards)."""
     by_owner = {o: [t for t in todos.get("open") or [] if t.get("owner") == o]
                 [:DAILY_OPEN_PER_OWNER] for o in DAILY_TODO_OWNERS}
     open_rows = [by_owner[o][i] for i in range(DAILY_OPEN_PER_OWNER)
@@ -1550,7 +1571,7 @@ def _day_lines(events: list[dict], cap: int) -> list[dict | str]:
 
 
 class _CalStyle(NamedTuple):
-    """The calendar's sizes, in layout px (scaled by X/Y when drawn)."""
+    """The landscape calendar's sizes, in layout px (scaled by X/Y when drawn)."""
     num: int           # date number (bold)
     weekday: int       # weekday label, letter-spaced by weekday_track
     weekday_track: int
@@ -1563,37 +1584,26 @@ class _CalStyle(NamedTuple):
     tag_h: int
     row: int           # one event line
     time_x: int        # the time column, right of the calendar's left edge
-    title_lines: int   # a title wraps to at most this many lines ...
-    wrap_h: int        # ... each further line this much lower
-    spread: bool       # spare height goes into equal gaps between days
 
 
 # Landscape: compact, beside the list, titles cut to one line.
 CAL_COMPACT = _CalStyle(num=42, weekday=17, weekday_track=2, weekday_gap=40, text=26,
                         allday=19, allday_track=1, tag_font=20, tag_w=48, tag_h=32,
-                        row=DAILY_EVENT_ROW_H, time_x=84, title_lines=1, wrap_h=0,
-                        spread=False)
-# Portrait: the whole left half, so larger type, titles wrapped to two lines
-# and the days spread down the full height (DECISIONS §30).
-CAL_TALL = _CalStyle(num=56, weekday=18, weekday_track=2, weekday_gap=56, text=28,
-                     allday=19, allday_track=2, tag_font=20, tag_w=50, tag_h=34,
-                     row=50, time_x=92, title_lines=2, wrap_h=34, spread=True)
+                        row=DAILY_EVENT_ROW_H, time_x=84)
 
 
 def _draw_calendar(d: ImageDraw.ImageDraw, events: list[dict], today: date, x: int,
-                   top: int, bottom: int, title_right: int, X, Y, avoid=None,
-                   style: _CalStyle = CAL_COMPACT) -> int:
-    """The week, one block per day: date and weekday in a left column, the
-    date's top level with the cap height of the day's first line, then a
-    line per event — time (its own column; ALL DAY in small caps; blank
-    when untimed), owner tag, title. Days before today are drawn faded;
-    today and later at full strength. Titles stop at `title_right`, or
-    short of the `avoid` rectangle on the lines beside it; a style with
-    title_lines > 1 wraps them, the last line cut with an ellipsis. A block
-    is never shorter than its date column. When the week doesn't fit above
-    `bottom`, titles are first kept to one line, then days squeezed to
-    fewer lines each ("+N more"). A spreading style shares the spare
-    height out as equal gaps between days. Returns its bottom."""
+                   top: int, bottom: int, title_right: int, X, Y, avoid=None) -> int:
+    """The landscape week, one block per day: date and weekday in a left
+    column, the date's top level with the cap height of the day's first
+    line, then a line per event — time (its own column; ALL DAY in small
+    caps; blank when untimed), owner tag, title. Days before today are
+    drawn faded; today and later at full strength. Titles stop at
+    `title_right`, or short of the `avoid` rectangle on the lines beside
+    it, cut with an ellipsis. A block is never shorter than its date
+    column. When the week doesn't fit above `bottom`, days are squeezed to
+    fewer lines each ("+N more"). Returns its bottom."""
+    style = CAL_COMPACT
     f_num = _font(Y(style.num), bold=True)
     f_wd = _font(Y(style.weekday))
     f_time = _font(Y(style.text))
@@ -1604,7 +1614,7 @@ def _draw_calendar(d: ImageDraw.ImageDraw, events: list[dict], today: date, x: i
     week = _week(today)
     by_day = {dy.isoformat(): [e for e in events if e.get("date") == dy.isoformat()]
               for dy in week}
-    pad, min_gap, row = Y(6), Y(10), Y(style.row)
+    pad, gap, row = Y(6), Y(10), Y(style.row)
     # Where a line's capitals start, below the top of its row: the date
     # number's top sits there too, whether or not the day has a line.
     cap_top = d.textbbox((0, row // 2), "H", font=f_title, anchor="lm")[1]
@@ -1619,49 +1629,30 @@ def _draw_calendar(d: ImageDraw.ImageDraw, events: list[dict], today: date, x: i
     tag_w, tag_h = X(style.tag_w), Y(style.tag_h)
     title_x = tag_x + tag_w + X(12)
 
-    def title_lines(ev, ly, n):
+    def title(ev, ly):
         right = title_right
         if avoid and ly < avoid[3] and ly + row > avoid[1]:
             right = min(right, avoid[0] - X(16))
-        text = ev.get("title") or ""
-        lines = _wrap(d, text, f_title, right - title_x) if n > 1 else [text]
-        if len(lines) > n:
-            lines = lines[:n - 1] + [" ".join(lines[n - 1:])]
-        return [_fit(d, ln, f_title, right - title_x) for ln in lines]
+        return _fit(d, ev.get("title") or "", f_title, right - title_x)
 
-    if avoid and style.spread:
-        # avoid is checked against each line's place at the minimum gap.
-        raise ValueError("a spreading calendar style cannot avoid a rectangle")
-
-    def layout(cap, n):
-        """Per day: its lines, each (event or "+N more", title lines, y
-        within the day), and its height."""
+    def layout(cap):
+        """Per day: its lines, each (event or "+N more", title, y within
+        the day), and its height."""
         days, day_top = [], top
         for dy in week:
             ly, lines = 0, []
             for ev in _day_lines(by_day[dy.isoformat()], cap):
-                tl = [ev] if isinstance(ev, str) else title_lines(ev, day_top + pad + ly, n)
-                lines.append((ev, tl, ly))
-                ly += row + (len(tl) - 1) * Y(style.wrap_h)
+                lines.append((ev, ev if isinstance(ev, str) else title(ev, day_top + pad + ly), ly))
+                ly += row
             h = 2 * pad + max(date_col, ly)
             days.append((lines, h))
-            day_top += h + min_gap
+            day_top += h + gap
         return days
 
-    def fits(days):
-        return top + sum(h for _, h in days) + min_gap * 6 <= bottom
-    tries = [(DAILY_DAY_MAX_EVENTS, style.title_lines)]
-    if style.title_lines > 1:
-        tries.append((DAILY_DAY_MAX_EVENTS, 1))
-    tries += [(c, 1 if style.title_lines > 1 else style.title_lines)
-              for c in range(DAILY_DAY_MAX_EVENTS - 1, 0, -1)]
-    for cap, n in tries:
-        days = layout(cap, n)
-        if fits(days):
+    for cap in range(DAILY_DAY_MAX_EVENTS, 0, -1):
+        days = layout(cap)
+        if top + sum(h for _, h in days) + gap * 6 <= bottom:
             break
-    gap = min_gap
-    if style.spread:
-        gap = max(min_gap, (bottom - top - sum(h for _, h in days)) // 6)
 
     y = top
     for dy, (lines, h) in zip(week, days):
@@ -1672,7 +1663,7 @@ def _draw_calendar(d: ImageDraw.ImageDraw, events: list[dict], today: date, x: i
         d.text((x, num_top - d.textbbox((0, 0), num, font=f_num)[1]), num, font=f_num, fill=ink)
         _spaced(d, x + X(1), num_top + wd_y, dy.strftime("%a").upper(), f_wd,
                 X(style.weekday_track), ink)
-        for ev, tl, ly in lines:
+        for ev, text, ly in lines:
             mid = y + pad + ly + row // 2
             if isinstance(ev, str):        # "+N more"
                 d.text((title_x, mid), ev, font=f_title, fill=ink, anchor="lm")
@@ -1684,9 +1675,7 @@ def _draw_calendar(d: ImageDraw.ImageDraw, events: list[dict], today: date, x: i
                 d.text((time_x, mid), ev["time"], font=f_time, fill=ink, anchor="lm")
             _owner_tag(d, tag_x, mid - tag_h // 2, tag_w, tag_h, ev.get("owner"), f_tag,
                        outline=max(1, X(3)), faded=past)
-            for i, ln in enumerate(tl):
-                d.text((title_x, mid + i * Y(style.wrap_h)), ln, font=f_title, fill=ink,
-                       anchor="lm", **halo)
+            d.text((title_x, mid), text, font=f_title, fill=ink, anchor="lm", **halo)
         y += h + gap
     return y - gap
 
@@ -1710,13 +1699,7 @@ def _draw_todos(d: ImageDraw.ImageDraw, todos: dict, x: int, top: int, width: in
                    outline=max(1, X(4)), faded=done)
         tx = x + tag_w + X(16)
         right = x + width
-        when = ""
-        if done and t.get("date"):
-            try:
-                dd = date.fromisoformat(t["date"])
-                when = f"{dd.day} {dd:%b}"
-            except ValueError:
-                log.warning("daily: done item with a bad date %r", t["date"])
+        when = _done_when(t) if done else ""
         ww = int(d.textlength(when, font=f_txt)) if when else 0
         text = _fit(d, t.get("title") or "", f_txt, right - tx - (ww + X(16) if ww else 0))
         d.text((tx, mid), text, font=f_txt, fill=ink, anchor="lm")
@@ -1751,9 +1734,9 @@ def _draw_daily_caption(img: Image.Image, animal: dict, art_rect, right: int, to
 
 
 def daily(width: int, height: int) -> Image.Image:
-    """This week's calendar and the todo list beside the daily animal. The
-    todos and events come from the planner's export (planner_source); the
-    events are example data while the planner has no calendar feed."""
+    """This week's calendar and the todos with the daily animal. The todos
+    and events come from the planner's export (planner_source); the events
+    are example data while the planner has no calendar feed."""
     import state
     cfg = state.load_config()
     today = date.today()
@@ -1772,7 +1755,7 @@ def _daily(width: int, height: int, animal: dict | None, planner: dict, today: d
     """The daily view drawn from its data: (image, the Art drawn or None).
     In portrait the Art is the rectangle around the polaroids, with no
     placement or geometry: the print is shown whole and can't be moved.
-    `photo` (datasources.get_photo) hangs under the print in portrait only."""
+    `photo` (datasources.get_photo) hangs beside the print in portrait only."""
     if height > width:
         return _daily_portrait(width, height, animal, planner, today, photo)
     img = Image.new("RGB", (width, height), WHITE)
@@ -1804,8 +1787,7 @@ def _daily_footer(d: ImageDraw.ImageDraw, planner: dict, height: int, X, Y) -> i
     events" while only the calendar is, and above it the offline marker
     when the export or its calendar is stale. Returns the footer's top."""
     foot_top = height - Y(8) - Y(28)
-    label = ("Example data" if planner.get("example")
-             else "Example events" if planner.get("example_events") else None)
+    label = _example_label(planner)
     if label:
         d.text((X(DAILY_MARGIN), foot_top), label, font=_font(Y(24)), fill=BLACK)
     if planner.get("stale"):
@@ -1814,61 +1796,507 @@ def _daily_footer(d: ImageDraw.ImageDraw, planner: dict, height: int, X, Y) -> i
     return foot_top
 
 
+def _example_label(planner: dict) -> str | None:
+    """"Example data" while the planner is the stub, "Example events" while
+    only its calendar is, else None."""
+    return ("Example data" if planner.get("example")
+            else "Example events" if planner.get("example_events") else None)
 
-def _stale_marker(d: ImageDraw.ImageDraw, x: int, top: int, text: str, X, Y) -> None:
+
+def _stale_marker(d: ImageDraw.ImageDraw, x: int, top: int, text: str, X, Y) -> int:
     """An outlined warning triangle with "!" and the words beside it: the
-    planner export, or the calendar it carries, is old."""
+    planner export, or the calendar it carries, is old. Returns its right
+    edge."""
     h = Y(34)
     w = round(h * 1.15)
     y0 = top + (Y(STALE_ROW_H) - h) // 2
     d.polygon([(x + w / 2, y0), (x + w, y0 + h), (x, y0 + h)], fill=WHITE,
               outline=BLACK, width=max(2, Y(3)))
     _centered_text(d, (x + w / 2, y0 + h * 0.62), "!", _font(round(h * 0.62), bold=True), BLACK)
-    d.text((x + w + X(12), y0 + h / 2), text, font=_font(Y(24)), fill=BLACK, anchor="lm")
+    f = _font(Y(24))
+    d.text((x + w + X(12), y0 + h / 2), text, font=f, fill=BLACK, anchor="lm")
+    return round(x + w + X(12) + d.textlength(text, font=f))
 
 
 def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
                     today: date, photo: dict | None = None):
-    """Portrait daily view: the week down the whole left half, the todo
-    list at the bottom right, the caption top right and, between them on
-    one twine, the print as a polaroid and under it the day's photo
-    (DECISIONS §30, §32). Either card hangs alone when the other is
-    missing."""
+    """Portrait daily view (DECISIONS §38): a washing line across the top,
+    with the print and the day's photo pegged on as polaroids and the
+    todos hanging from it as a chain of cards, and under it the week in
+    two columns, Mon-Thu and Fri-Sun. The line is drawn as large as the
+    week allows (_choose_line). Either polaroid hangs alone when the other
+    is missing."""
     img = Image.new("RGB", (width, height), WHITE)
     X, Y = _scalers(width, height, PORTRAIT)
-    d = ImageDraw.Draw(img)
-    foot_top = _daily_footer(d, planner, height, X, Y)
     events, todos = planner.get("events") or [], planner.get("todos") or {}
-    _draw_calendar(d, events, today, X(DAILY_MARGIN) + X(4), Y(DAILY_MARGIN) + Y(2),
-                   foot_top - Y(16), X(DAILY_CAL_RIGHT), X, Y, style=CAL_TALL)
-    # The list hangs from the bottom margin, as tall as its rows.
-    list_bottom = height - Y(DAILY_MARGIN)
-    list_top = list_bottom - len(_todo_rows(todos)) * Y(DAILY_TODO_ROW_H)
-    _draw_todos(d, todos, X(DAILY_TODO_X), list_top, X(DAILY_TODO_RIGHT - DAILY_TODO_X),
-                list_bottom, X, Y)
+    week = _week(today)
+    days = [[e for e in events if e.get("date") == dy.isoformat()] for dy in week]
     cards = []
-    top = Y(DAILY_MARGIN)
     plate = _polaroid_photo(animal)
     if plate is not None:
-        caption = _draw_daily_caption(img, animal, None, width - X(DAILY_MARGIN),
-                                      Y(DAILY_MARGIN), X, Y)
-        top = caption[3] + Y(POLAROID_CLEAR)
-        cards.append(_Card(plate, POLAROID_FOOT))
+        cards.append(_Card("print", _windowed(plate, "print"), _print_foot(animal)))
     snap = _immich_photo(photo)
     if snap is not None:
-        cards.append(_Card(snap, POLAROID_PHOTO_FOOT,
+        cards.append(_Card("photo", _windowed(snap, "photo"),
                            (photo.get("place"), _taken_text(photo.get("taken")))))
-    if not cards:
-        return img, None
-    rect = _draw_polaroids(img, cards, top, list_top, X, Y)
-    return img, Art(rect, None, None)
+    notes = bool(planner.get("stale") or _example_label(planner))
+    gap = WEEK_GAP + (STALE_ROW_H + 14 if notes else 0)
+    line = _choose_line(days, cards, _todo_cards(todos), gap)
+    rect = _draw_line(img, line, X, Y)
+
+    d = ImageDraw.Draw(img)
+    if notes:
+        _line_notes(d, planner, X(LINE_X + 10), Y(line.bottom + 14), X, Y)
+    y0 = line.bottom + gap
+    for y in range(round(y0), WEEK_BOTTOM - 6, 14):       # the rule between the columns
+        d.line([(X(WEEK_RULE_X), Y(y)), (X(WEEK_RULE_X), Y(min(y + 6, WEEK_BOTTOM - 6)))],
+               fill=BLACK, width=max(1, X(2)))
+    blocks = [_plan_week(days[:4], WEEK_BOTTOM - y0), _plan_week(days[4:], WEEK_BOTTOM - y0)]
+    for (x, w), col, dates, evs in zip(WEEK_COLS, blocks, (week[:4], week[4:]),
+                                       (days[:4], days[4:])):
+        for b, dy, day_events in zip(col, dates, evs):
+            _draw_day(img, dy, today, day_events, b, x, y0 + b.y, w, X, Y)
+    return img, (Art(rect, None, None) if rect else None)
+
+
+# ── the washing line ──────────────────────────────────────────────────────────
+
+class _Card(NamedTuple):
+    """One polaroid: "print" or "photo", its picture already cut to its
+    window's shape (_windowed), and what is written on its foot: (big
+    line, small line), either None: the photo's place and date, the
+    print's name and where and when it is from (_print_foot)."""
+    kind: str
+    photo: Image.Image
+    writing: tuple[str | None, str | None]
+
+
+class _Hung(NamedTuple):
+    """A polaroid on the line, layout px: its card, width and height, its
+    top centre (it hangs from there), its tilt, and where its peg holds
+    the line. A `drop` past LINE_DROP_STRING hangs it on its own string."""
+    card: _Card
+    w: float
+    h: float
+    cx: float
+    top: float
+    tilt: float
+    peg: tuple[float, float]
+    drop: float
+
+
+class _Line(NamedTuple):
+    """Everything on the line at scale `s`, layout px: the polaroids, the
+    todo chains as (centre x, [(item, card top)]) with the cards' width,
+    and the lowest point of it all, shadows included."""
+    s: float
+    polaroids: list[_Hung]
+    chains: list[tuple[float, list[tuple[object, float]]]]
+    chain_w: float
+    bottom: float
+
+    def y(self, x: float) -> float:
+        """The line's height at x: it sags across the frame."""
+        return LINE_Y + LINE_SAG * self.s * math.sin(math.pi * x / PORTRAIT[0])
+
+
+def _polaroid_dims(w: float, aspect: float) -> tuple[int, int, int, int]:
+    """A polaroid `w` wide holding a picture of shape `aspect`: (border,
+    picture width, picture height, foot)."""
+    pad = round(POLAROID_PAD * w)
+    iw = round(w) - 2 * pad
+    return pad, iw, max(1, round(iw / aspect)), round(POLAROID_FOOT * w)
+
+
+def _line_layout(s: float, cards: list[_Card], items: list) -> _Line:
+    """The line at scale `s`: the polaroids (print then photo, either may be
+    missing) from the left, each pegged by its top; with both, the photo
+    drops lower on its own string as s grows. Right of them the todo cards
+    (`items`, _todo_cards) hang in a chain from a peg, each card from the
+    one above: two chains side by side when there is room for two (the
+    line at about its smallest), else one."""
+    line = _Line(s, [], [], 0, 0)
+    hung, x = [], LINE_X
+    grow = (s - LINE_S[0]) / (LINE_S[1] - LINE_S[0])
+    for c in cards:
+        w = round((LINE_PRINT_W if c.kind == "print" else LINE_PHOTO_W) * s)
+        pad, _, ih, foot = _polaroid_dims(w, c.photo.width / c.photo.height)
+        cx = x + w / 2
+        drop = LINE_DROP * hung[0].h * max(0.0, min(1.0, grow)) if hung else 0.0
+        hung.append(_Hung(c, w, pad + ih + foot, cx, line.y(cx) - LINE_HANG * s + drop,
+                          LINE_TILTS[c.kind == "photo"], (cx, line.y(cx)), drop))
+        x += w + round(LINE_CARD_GAP * s)
+    right = hung[-1].cx + hung[-1].w / 2 + 20 if hung else LINE_X
+    room = LINE_RIGHT - right
+    two = room >= 2 * CHAIN_W + CHAIN_GAP
+    cw = min(CHAIN_W, (room - CHAIN_GAP) / 2) if two else min(CHAIN_ONE_W, room)
+    chains = []
+    cols = 2 if two and len(items) > 1 else 1
+    per = math.ceil(len(items) / cols)
+    for k in range(cols if items else 0):
+        if two:
+            cx = right + (room - 2 * cw - CHAIN_GAP) / 2 + k * (cw + CHAIN_GAP) + cw / 2
+        else:
+            cx = right + room / 2
+        y = line.y(cx) + (PEG[1] - PEG[2]) * s + CHAIN_LINK
+        column = []
+        for item in items[k * per:(k + 1) * per]:
+            column.append((item, y))
+            y += CHAIN_H + CHAIN_LINK
+        chains.append((cx, column))
+    # A card turns about its top centre, so one lower corner swings down.
+    bottoms = [h.top + h.h * math.cos(math.radians(h.tilt))
+               + h.w / 2 * math.sin(math.radians(abs(h.tilt))) + LINE_SHADOW for h in hung]
+    bottoms += [col[-1][1] + CHAIN_H + CHAIN_SHADOW + 4 for _, col in chains]
+    bottoms.append(LINE_Y + LINE_SAG * s + (PEG[1] - PEG[2]) * s)   # the line and its pegs
+    return line._replace(polaroids=hung, chains=chains, chain_w=cw, bottom=max(bottoms))
+
+
+def _choose_line(days: list[list[dict]], cards: list[_Card], items: list, gap: float) -> _Line:
+    """The largest line, in steps of LINE_S_STEP within LINE_S, that still
+    leaves the week its natural height (_natural_week) above WEEK_BOTTOM,
+    `gap` under the line: a quiet week gets big pictures, a packed one the
+    smallest line and "+N more"."""
+    want = WEEK_BOTTOM - _natural_week(days)
+    best = _line_layout(LINE_S[0], cards, items)
+    for k in range(1, round((LINE_S[1] - LINE_S[0]) / LINE_S_STEP) + 1):
+        line = _line_layout(round(LINE_S[0] + k * LINE_S_STEP, 4), cards, items)
+        if line.bottom + gap > want:
+            break
+        best = line
+    return best
+
+
+def _windowed(img: Image.Image, kind: str) -> Image.Image:
+    """The picture at its polaroid window's shape: its own, kept within
+    POLAROID_ASPECTS[kind]. Past those a print is shown whole on white (it
+    is on paper already); a photo is cropped, across about its centre and
+    down mostly from the bottom (POLAROID_CROP_TOP), where faces aren't."""
+    lo, hi = POLAROID_ASPECTS[kind]
+    a = img.width / img.height
+    target = min(hi, max(lo, a))
+    if abs(target - a) < 1e-6:
+        return img
+    if kind == "print":
+        w, h = (round(img.height * target), img.height) if a < target else \
+            (img.width, round(img.width / target))
+        out = Image.new("RGB", (w, h), WHITE)
+        out.paste(img, ((w - img.width) // 2, (h - img.height) // 2))
+        return out
+    w, h = (img.width, round(img.width / target)) if a < target else \
+        (round(img.height * target), img.height)
+    x0, y0 = (img.width - w) // 2, round((img.height - h) * POLAROID_CROP_TOP)
+    return img.crop((x0, y0, x0 + w, y0 + h))
+
+
+def _print_foot(animal: dict) -> tuple[str | None, str | None]:
+    """What the print's foot says: its common name, capitalised as the
+    caption has it, over "<native range> - <year>" ("Northern Hemisphere -
+    1700-1880", a leading "the" dropped). A missing field drops its part,
+    and the " - " with it; never a placeholder."""
+    name = (animal.get("common_name") or "").strip().capitalize() or None
+    native = (animal.get("native") or "").strip()
+    if native.lower().startswith("the "):
+        native = native[4:].lstrip()
+    native = native[:1].upper() + native[1:]
+    year = str(animal.get("year") or "").strip()
+    return name, " - ".join(p for p in (native, year) if p) or None
+
+
+def _todo_cards(todos: dict) -> list:
+    """The chain's cards: the list's rows (_todo_rows) as (item, done), at
+    most CHAIN_MAX; past that the last card is "+N more", N the rows it
+    stands for."""
+    rows = _todo_rows(todos)
+    if len(rows) <= CHAIN_MAX:
+        return rows
+    return rows[:CHAIN_MAX - 1] + [f"+{len(rows) - CHAIN_MAX + 1} more"]
+
+
+def _draw_line(img: Image.Image, line: _Line, X, Y):
+    """Draw the line: the twine across the frame, the polaroids pegged on
+    it (a dropped photo on its own string, knotted through a punched
+    hole), and the todo chains hanging from their pegs, each card from the
+    one above by a knotted string. Returns the rectangle around the
+    polaroids (frame px), or None without one."""
+    s = line.s
+    under = _Twine(img, line.bottom + 20, X, Y)
+    pts = [(x, line.y(x)) for x in range(-20, PORTRAIT[0] + 21, 10)]
+    under.rope(pts, LINE_WEIGHT * min(s, 1.4))
+    drawn = []
+    for h in line.polaroids:
+        hole = h.drop >= LINE_DROP_STRING
+        card, ch, (hx, hy) = _card_image(h.card, X(h.w), h.tilt, hole)
+        top = (X(h.cx), Y(h.top))
+        cx, cy = _turn(*top, h.tilt)(0, ch / 2)
+        hole_at = _turn(*top, h.tilt)(hx - X(h.w) / 2, hy)
+        if hole:
+            under.rope([(X(h.peg[0]), Y(h.peg[1])), hole_at], 1, frame=True)
+        drawn.append((card, cx, cy, hole_at if hole else None))
+    under.flatten()
+    rects = [_hang(img, card, cx, cy, X, Y) for card, cx, cy, _ in reversed(drawn)]
+
+    d = ImageDraw.Draw(img)
+    over = _Twine(img, line.bottom + 20, X, Y)
+    for cx, column in line.chains:
+        x0 = cx - line.chain_w / 2
+        for item, top in column:
+            _chain_card(img, d, item, X(x0), Y(top), X(line.chain_w), X, Y)
+        knots = [(cx, column[0][1] + 10)]
+        over.rope([(X(cx), Y(line.y(cx))), (X(cx), Y(knots[0][1]))], 1, frame=True)
+        for (_, a), (_, b) in zip(column, column[1:]):
+            ends = [(cx, a + CHAIN_H - 10), (cx, b + 10)]
+            over.rope([(X(px), Y(py)) for px, py in ends], 1, frame=True)
+            knots += ends
+        for px, py in knots:
+            over.knot(X(px), Y(py))
+    for _, _, _, hole_at in drawn:
+        if hole_at:
+            over.knot(*hole_at)
+    for px, py in [h.peg for h in line.polaroids] + [(cx, line.y(cx)) for cx, _ in line.chains]:
+        over.peg(X(px), Y(py), X(1) * s)
+    over.flatten()
+    if not rects:
+        return None
+    return (min(r[0] for r in rects), min(r[1] for r in rects),
+            max(r[2] for r in rects), max(r[3] for r in rects))
+
+
+class _Twine:
+    """A supersampled RGBA layer over the top `bottom` layout px of the
+    frame for twine, knots and pegs, composited onto it by flatten()."""
+
+    def __init__(self, img: Image.Image, bottom: float, X, Y):
+        self.img, self.X, self.Y = img, X, Y
+        self.h = min(img.height, Y(bottom))
+        self.layer = Image.new("RGBA", (img.width * TWINE_SS, self.h * TWINE_SS), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.layer)
+
+    def rope(self, pts, weight: float, frame: bool = False) -> None:
+        """Twine along `pts`, layout px (frame px with `frame`)."""
+        X, Y = (lambda v: v, lambda v: v) if frame else (self.X, self.Y)
+        _rope(self.d, [(X(x) * TWINE_SS, Y(y) * TWINE_SS) for x, y in pts], TWINE_SS * weight)
+
+    def knot(self, x: float, y: float) -> None:
+        _knot(self.d, x * TWINE_SS, y * TWINE_SS, TWINE_SS * 0.8)
+
+    def peg(self, x: float, y: float, s: float) -> None:
+        """A clothes peg holding the line at (x, y), frame px, at scale `s`:
+        a yellow wooden peg outlined in black, its split and its spring."""
+        k = s * TWINE_SS
+        w, h, up, r = (v * k for v in PEG)
+        x, y = x * TWINE_SS, y * TWINE_SS
+        self.d.rounded_rectangle([x - w / 2, y - up, x + w / 2, y - up + h], radius=r,
+                                 fill=YELLOW + (255,), outline=BLACK + (255,),
+                                 width=max(3 * TWINE_SS, round(3 * k)))
+        self.d.line([(x, y - up + 2 * k), (x, y - up + h - 2 * k)], fill=BLACK + (255,),
+                    width=max(TWINE_SS, round(2 * k)))
+        self.d.ellipse([x - 5 * k, y + 2 * k - 5 * k, x + 5 * k, y + 2 * k + 5 * k],
+                       fill=WHITE + (255,), outline=BLACK + (255,), width=max(TWINE_SS, round(2 * k)))
+
+    def flatten(self) -> None:
+        layer = self.layer.resize((self.img.width, self.h), Image.LANCZOS)
+        region = self.img.crop((0, 0, self.img.width, self.h)).convert("RGBA")
+        self.img.paste(Image.alpha_composite(region, layer).convert("RGB"), (0, 0))
+
+
+def _knock_out(img: Image.Image, rect) -> None:
+    """Lay a 1px white checker over `rect`, frame px: half the ink is
+    knocked out, so what's under it reads as faded. The checker is fixed to
+    the frame's grid ((x + y) even is knocked out), and pure ink and paper
+    pass the dither unchanged."""
+    x0, y0, x1, y1 = (max(0, round(v)) for v in rect)
+    x1, y1 = min(img.width, x1), min(img.height, y1)
+    if x1 <= x0 or y1 <= y0:
+        return
+    w, h = x1 - x0, y1 - y0
+    even = bytes((255, 0) * (w // 2 + 2))
+    rows = (even[(x0 + y) % 2:][:w] for y in range(y0, y1))
+    img.paste(WHITE, (x0, y0), Image.frombytes("L", (w, h), b"".join(rows)))
+
+
+def _chain_card(img: Image.Image, d: ImageDraw.ImageDraw, item, x: int, y: int, w: int,
+                X, Y) -> None:
+    """A todo card on the chain, CHAIN_H tall at (x, y), frame px: a white
+    card with a black edge and a stippled shadow; the owner's tag and the
+    text on up to two lines, cut with an ellipsis. A done one is faded and
+    struck through with its date at the end of a line with room for it.
+    "+N more" (a str) is the last card when there are more todos."""
+    h, pad, sh = Y(CHAIN_H), X(CHAIN_PAD), X(CHAIN_SHADOW)
+    d.rectangle([x + sh, y + sh, x + w + sh - 1, y + h + sh - 1], fill=BLACK)
+    _knock_out(img, (x + sh, y + sh, x + w + sh, y + h + sh))
+    d.rectangle([x, y, x + w - 1, y + h - 1], fill=WHITE, outline=BLACK, width=max(1, X(3)))
+    f_txt = _font(Y(CHAIN_TEXT))
+    if isinstance(item, str):
+        d.text((x + pad, y + h // 2), item, font=_font(Y(CHAIN_TEXT), style="serif_italic"),
+               fill=BLACK, anchor="lm")
+        return
+    t, done = item
+    ink = DAILY_FADED if done else BLACK
+    tag_w = X(WEEK_TAG_W)
+    _owner_tag(d, x + pad, y + Y(16), tag_w, Y(WEEK_TAG_H), t.get("owner"), _font(Y(WEEK_TAG_FONT)),
+               outline=max(1, X(3)), faded=done)
+    tx = x + pad + tag_w + pad
+    room = x + w - pad - tx
+    when = _done_when(t) if done else ""
+    f_date = _font(Y(CHAIN_DATE))
+    dw = d.textlength(when, font=f_date) + X(14) if when else 0
+    lines = _wrap_cut(d, t.get("title") or "", f_txt, room, 2)
+    at = next((j for j, ln in enumerate(lines) if d.textlength(ln, font=f_txt) + dw <= room), None)
+    if when and at is None:
+        lines, at = _wrap_cut(d, t.get("title") or "", f_txt, room - dw, 2), 0
+    strike = max(1, Y(2))
+    for j, ln in enumerate(lines):
+        base = y + Y(42 + 32 * j)
+        d.text((tx, base), ln, font=f_txt, fill=ink, anchor="ls")
+        if done:
+            mid = base - round(f_txt.size * 0.32)
+            d.line([(tx, mid), (tx + d.textlength(ln, font=f_txt), mid)], fill=ink, width=strike)
+    if when:
+        base = y + Y(42 + 32 * at)
+        d.text((x + w - pad, base), when, font=f_date, fill=ink, anchor="rs")
+        mid = base - round(f_date.size * 0.32)
+        d.line([(x + w - pad - d.textlength(when, font=f_date), mid), (x + w - pad, mid)],
+               fill=ink, width=strike)
+
+
+def _wrap_cut(d: ImageDraw.ImageDraw, text: str, font, max_w: float, n: int) -> list[str]:
+    """`text` wrapped to at most n lines of max_w, the last cut after a
+    whole word with an ellipsis when the rest won't fit (_fit_words)."""
+    lines = _wrap(d, text, font, int(max_w))
+    if len(lines) > n:
+        lines = lines[:n - 1] + [" ".join(lines[n - 1:])]
+    return [_fit_words(d, ln.split(), font, int(max_w)) for ln in lines]
+
+
+def _done_when(t: dict) -> str:
+    """"1 Dec" for a done todo's date; "" (and a warning) when unreadable."""
+    if not t.get("date"):
+        return ""
+    try:
+        dd = date.fromisoformat(t["date"])
+    except ValueError:
+        log.warning("daily: done item with a bad date %r", t["date"])
+        return ""
+    return f"{dd.day} {dd:%b}"
+
+
+# ── the week, portrait ────────────────────────────────────────────────────────
+
+class _Block(NamedTuple):
+    """A day's place in its column, layout px: its top (from the column's
+    top), its height, and how many rows it shows ("+N more" included)."""
+    y: float
+    h: float
+    rows: int
+
+
+def _block_h(rows: int) -> int:
+    return max(WEEK_HEAD, WEEK_PAD + rows * WEEK_ROW)
+
+
+def _natural_week(days: list[list[dict]]) -> int:
+    """The week's height with every event shown at the fixed row size: the
+    taller of its two columns (Mon-Thu, Fri-Sun). An empty day takes a row
+    ("Nothing on")."""
+    def col(ds):
+        return sum(_block_h(max(1, len(evs))) for evs in ds) + WEEK_DAY_GAP * (len(ds) - 1)
+    return max(col(days[:4]), col(days[4:]))
+
+
+def _plan_week(days: list[list[dict]], h: float) -> list[_Block]:
+    """A column's days in `h` layout px at the fixed row size (the mockup's
+    planWeek). While they don't fit, the fullest day (the first, on a tie)
+    gives up a row, its last becoming "+N more"; no day goes below
+    WEEK_MIN_ROWS, so a fuller one gives up more first. Spare height is
+    shared out between the days, at most WEEK_SPREAD_MAX per gap."""
+    rows = [max(1, len(evs)) for evs in days]
+
+    def total():
+        return sum(_block_h(n) for n in rows) + WEEK_DAY_GAP * (len(days) - 1)
+    while total() > h:
+        i = max(range(len(rows)), key=lambda j: (rows[j], -j))
+        if rows[i] <= WEEK_MIN_ROWS:
+            break
+        rows[i] -= 1
+    extra = min(WEEK_SPREAD_MAX, max(0, h - total()) / max(1, len(days) - 1))
+    blocks, y = [], 0.0
+    for n in rows:
+        blocks.append(_Block(round(y), _block_h(n), n))
+        y += _block_h(n) + WEEK_DAY_GAP + extra
+    return blocks
+
+
+def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _Block,
+              x: int, top: float, w: int, X, Y) -> None:
+    """One day at (x, top), layout px: its number (in a black disc for
+    today) with the weekday under it, then a row per event — time or ALL
+    DAY, owner tag, title cut to fit after a whole word — or "Nothing on";
+    "+N more" when it shows fewer rows than events. A day before today is
+    then faded by a checker knock-out (_knock_out)."""
+    d = ImageDraw.Draw(img)
+    f_wd = _font(Y(WEEK_WD), style="display")
+    nx, ny = X(x), Y(top + 2)
+    if dy == today:
+        r = round(WEEK_NUM * 0.78)
+        d.ellipse([nx, ny, nx + X(2 * r), ny + Y(2 * r)], fill=BLACK)
+        size = WEEK_NUM * (0.72 if dy.day > 9 else 1)
+        d.text((nx + X(r), ny + Y(r)), str(dy.day), font=_font(Y(round(size)), style="display"),
+               fill=WHITE, anchor="mm")
+        d.text((nx + X(r), ny + Y(2 * r + WEEK_WD + 8)), dy.strftime("%a").upper(), font=f_wd,
+               fill=BLACK, anchor="ms")
+    else:
+        base = ny + Y(round(WEEK_NUM * 0.92))
+        d.text((nx, base), str(dy.day), font=_font(Y(WEEK_NUM), style="display"), fill=BLACK,
+               anchor="ls")
+        d.text((nx + X(2), base + Y(WEEK_WD + 12)), dy.strftime("%a").upper(), font=f_wd,
+               fill=BLACK, anchor="ls")
+
+    rx, right = x + WEEK_DAY_W, x + w
+    f_more = _font(Y(WEEK_MORE), style="serif_italic")
+    if not events:
+        d.text((X(rx), Y(top + WEEK_ROW / 2 + 9)), "Nothing on", font=f_more, fill=BLACK,
+               anchor="ls")
+    f_time, f_allday = _font(Y(WEEK_TIME), style="display"), _font(Y(WEEK_ALLDAY), style="display")
+    f_title, f_tag = _font(Y(WEEK_TEXT)), _font(Y(WEEK_TAG_FONT))
+    tag_x = rx + WEEK_TIME_W
+    title_x = tag_x + WEEK_TAG_W + 12
+    for i, ev in enumerate(_day_lines(events, b.rows)):
+        mid = top + i * WEEK_ROW + WEEK_ROW / 2
+        if isinstance(ev, str):                      # "+N more"
+            d.text((X(tag_x), Y(mid + 9)), ev, font=f_more, fill=BLACK, anchor="ls")
+            continue
+        if ev.get("all_day"):
+            d.text((X(rx), Y(mid + WEEK_ALLDAY * 0.36)), "ALL DAY", font=f_allday, fill=BLACK,
+                   anchor="ls")
+        elif ev.get("time"):
+            d.text((X(rx), Y(mid + WEEK_TIME * 0.36)), ev["time"], font=f_time, fill=BLACK,
+                   anchor="ls")
+        _owner_tag(d, X(tag_x), Y(mid - WEEK_TAG_H / 2), X(WEEK_TAG_W), Y(WEEK_TAG_H),
+                   ev.get("owner"), f_tag, outline=max(1, X(3)))
+        title = _fit_words(d, (ev.get("title") or "").split(), f_title, X(right - title_x))
+        d.text((X(title_x), Y(mid + WEEK_TEXT * 0.36)), title, font=f_title, fill=BLACK,
+               anchor="ls")
+    if dy < today:
+        _knock_out(img, (X(x - 4), Y(top - 4), X(x + w + 4), Y(top + b.h + 4)))
+
+
+def _line_notes(d: ImageDraw.ImageDraw, planner: dict, x: int, top: int, X, Y) -> None:
+    """Under the line, left: the offline marker when the export or its
+    calendar is stale, then "Example data" / "Example events" while the
+    planner or its calendar is the stub."""
+    if planner.get("stale"):
+        x = _stale_marker(d, x, top, planner["stale"], X, Y) + X(28)
+    label = _example_label(planner)
+    if label:
+        d.text((x, top + Y(STALE_ROW_H) // 2), label, font=_font(Y(24)), fill=BLACK, anchor="lm")
 
 
 def _polaroid_photo(animal: dict | None) -> Image.Image | None:
     """The print as the polaroid shows it: the plate turned by its
-    rotation, standardised (_prep_plate) and cut to its subject with up to
-    HERO_CONTEXT of sheet around it — whole, at its own shape. None (and a
-    warning) when the plate can't be read; None for no animal."""
+    rotation, standardised (_prep_plate) and cut to its subject with
+    POLAROID_CONTEXT of sheet around it — whole, at its own shape. None
+    (and a warning) when the plate can't be read; None for no animal."""
     if not animal:
         return None
     try:
@@ -1881,13 +2309,12 @@ def _polaroid_photo(animal: dict | None) -> Image.Image | None:
     if rot:
         plate = plate.rotate(-rot, expand=True)
     sheet, sb, _ = _prep_plate(plate)
-    # HERO_CONTEXT is panel px around the subject. The photo is drawn about
-    # POLAROID_PHOTO_MAX_W wide, so that many panel px are this many sheet px.
     sw, sh = sb[2] - sb[0], sb[3] - sb[1]
-    pad = HERO_CONTEXT * max(sw, sh) / POLAROID_PHOTO_MAX_W
+    pad = POLAROID_CONTEXT * max(sw, sh)
     return sheet.crop((max(0, round(sb[0] - pad)), max(0, round(sb[1] - pad)),
                        min(sheet.width, round(sb[2] + pad)),
                        min(sheet.height, round(sb[3] + pad))))
+
 
 def _immich_photo(photo: dict | None) -> Image.Image | None:
     """The day's photo (datasources.get_photo) as stored, already upright.
@@ -1916,52 +2343,6 @@ def _taken_text(iso: str | None) -> str | None:
     return f"{d.day} {_MONTHS[d.month - 1]} {d.year}"
 
 
-class _Card(NamedTuple):
-    """One polaroid: its photo, the foot's height (layout px) and what is
-    written on the foot, (place, date) with either None, or None for a
-    blank foot."""
-    photo: Image.Image
-    foot: int
-    writing: tuple[str | None, str | None] | None = None
-
-
-def _polaroid_size(aspect: float, room_h: float, X, Y,
-                   foot: int = POLAROID_FOOT) -> tuple[int, int]:
-    """The photo's size (w, h) at `aspect` (w/h): as wide as
-    POLAROID_PHOTO_MAX_W allows, shrunk uniformly so the tilted card is at
-    most `room_h` tall."""
-    a = math.radians(abs(POLAROID_TILT))
-    sin, cos = math.sin(a), math.cos(a)
-    side, ends = 2 * X(POLAROID_SIDE), Y(POLAROID_TOP) + Y(foot)
-    # A tilted card's height: its width * sin + its height * cos.
-    ph = (room_h - side * sin - ends * cos) / (aspect * sin + cos)
-    pw = min(X(POLAROID_PHOTO_MAX_W), ph * aspect)
-    pw = max(1, int(pw))
-    return pw, max(1, int(pw / aspect))
-
-
-def _pair_sizes(aspects, avail: float, border: float, tuck: float, X, Y):
-    """Photo sizes [(w, h), (w, h)] and the gap between the two cards (layout
-    px, negative when the second tucks under the first) for a pair stacked in
-    `avail` px of height, `border` of which is the cards' top borders and
-    feet. Each photo is as wide as POLAROID_PHOTO_MAX_W allows; if the pair
-    doesn't fit, the second card first tucks up to `tuck` under the first,
-    then the taller photo is cut down to the other's height, then both
-    shrink together (a level cap, as the mockup's sizePair)."""
-    hs = [X(POLAROID_PHOTO_MAX_W) / a for a in aspects]
-    room = avail - border + tuck
-    if sum(hs) > room:
-        low = min(hs)
-        cap = room / 2 if 2 * low >= room else room - low
-        hs = [min(h, cap) for h in hs]
-    gap = max(-tuck, min(Y(POLAROID_PAIR_GAP), avail - border - sum(hs)))
-    sizes = []
-    for h, a in zip(hs, aspects):
-        pw = max(1, int(h * a))
-        sizes.append((pw, max(1, int(pw / a))))
-    return sizes, gap
-
-
 def _turn(cx: float, cy: float, tilt: float):
     """Card-centred px → frame px for a card centred at (cx, cy) and turned
     `tilt` degrees clockwise."""
@@ -1973,63 +2354,6 @@ def _turn(cx: float, cy: float, tilt: float):
     return at
 
 
-def _line_y(p, q, x: float) -> float:
-    return p[1] + (x - p[0]) * (q[1] - p[1]) / ((q[0] - p[0]) or 1e-9)
-
-
-class _Hung(NamedTuple):
-    """A card's place on the frame: photo size, centre and tilt."""
-    pw: int
-    ph: int
-    cx: float
-    cy: float
-    tilt: float
-
-
-def _pair_layout(cards, top: float, bottom: float, width: int, X, Y) -> tuple[list[_Hung], bool]:
-    """Where the two cards hang between `top` and `bottom`, and whether the
-    twine between them shows (False when the second tucks under the
-    first). The first card covers at most the second's top border: the
-    tuck is cut back until the first card's bottom edge, tilted, stays
-    above the second's photo along their whole shared width."""
-    side, top_b = X(POLAROID_SIDE), Y(POLAROID_TOP)
-    tilts = POLAROID_PAIR_TILTS
-    # Room for the turned cards' corners, at the widest card.
-    cw_max = X(POLAROID_PHOTO_MAX_W) + 2 * side
-    reach = [cw_max * math.sin(math.radians(abs(t))) / 2 for t in tilts]
-    avail = bottom - top - sum(reach)
-    border = sum(top_b + Y(c.foot) for c in cards)
-    aspects = [c.photo.width / c.photo.height for c in cards]
-    tuck = Y(POLAROID_TUCK)
-    for _ in range(4):
-        sizes, gap = _pair_sizes(aspects, avail, border, tuck, X, Y)
-        spread = X(POLAROID_PAIR_SPREAD[1] if gap < 0 else POLAROID_PAIR_SPREAD[0])
-        hung, y = [], top + reach[0]
-        for (pw, ph), card, tilt, sx in zip(sizes, cards, tilts, (-spread, spread)):
-            cw, ch = pw + 2 * side, top_b + ph + Y(card.foot)
-            a = math.radians(abs(tilt))
-            half_w = (cw * math.cos(a) + ch * math.sin(a)) / 2
-            cx = min(X(POLAROID_CX) + sx, width - X(POLAROID_EDGE) - half_w)
-            hung.append(_Hung(pw, ph, cx, y + ch / 2, tilt))
-            y += ch + gap
-        if gap >= 0:
-            return hung, True
-        # How far the first card's bottom edge reaches past the top of the
-        # second's photo, over the width they share.
-        h0, h1 = hung
-        ch0 = top_b + h0.ph + Y(cards[0].foot)
-        ch1 = top_b + h1.ph + Y(cards[1].foot)
-        a0, b0 = (_turn(h0.cx, h0.cy, h0.tilt)(sx * (h0.pw / 2 + side), ch0 / 2) for sx in (-1, 1))
-        a1, b1 = (_turn(h1.cx, h1.cy, h1.tilt)(sx * h1.pw / 2, -ch1 / 2 + top_b) for sx in (-1, 1))
-        lo, hi = max(a0[0], a1[0]), min(b0[0], b1[0])
-        over = max(_line_y(a0, b0, x) + Y(POLAROID_TUCK_CLEAR) - _line_y(a1, b1, x)
-                   for x in (lo, hi))
-        if lo > hi or over <= 0:
-            return hung, False
-        tuck = max(0.0, -gap - over)
-    return hung, gap >= 0
-
-
 def _hand(size: int, weight: int) -> ImageFont.FreeTypeFont:
     """Caveat, the marker hand, at a weight on its variable axis (400-700;
     its named instances are only Regular and Bold)."""
@@ -2038,78 +2362,85 @@ def _hand(size: int, weight: int) -> ImageFont.FreeTypeFont:
     return f
 
 
-def _fit_place(d: ImageDraw.ImageDraw, text: str, max_w: float, s: int, Y):
-    """(text, size) for the large line of a photo's foot: the largest of
-    POLAROID_HAND_SIZES that fits; a place too long even at the smallest
-    drops its region ("Brooklyn Bridge, New York" → "Brooklyn Bridge"), and
-    what still won't fit is cut with an ellipsis."""
-    big, small = POLAROID_HAND_SIZES
+def _fit_place(d: ImageDraw.ImageDraw, text: str, max_w: float, sizes: tuple[int, int],
+               weight: int = POLAROID_HAND_W[0]):
+    """(text, size) for the big line of a polaroid's foot: the largest size
+    from sizes[0] down to sizes[1] that fits; a place too long even at the
+    smallest drops its region ("Brooklyn Bridge, New York" → "Brooklyn
+    Bridge"), and what still won't fit is cut with an ellipsis."""
+    big, small = sizes
     candidates = [text]
     if "," in text:
         candidates.append(text.split(",")[0].strip())
     for t in candidates:
         for z in range(big, small - 1, -1):
-            if d.textlength(t, font=_hand(Y(z) * s, POLAROID_HAND_PLACE_W)) <= max_w:
+            if d.textlength(t, font=_hand(z, weight)) <= max_w:
                 return t, z
-    return _fit(d, candidates[-1], _hand(Y(small) * s, POLAROID_HAND_PLACE_W), int(max_w)), small
+    return _fit(d, candidates[-1], _hand(small, weight), int(max_w)), small
 
 
-def _write_foot(card: Image.Image, writing, pw: int, x: int, y: int, foot: int,
-                s: int, Y) -> None:
-    """Where and when on a card's foot, in the marker hand and turned a
-    touch anticlockwise: the place large with the date under it smaller;
-    either alone takes the large size in the middle; neither leaves the
-    foot blank. `card` is drawn at scale `s`; (x, y) is the foot's
-    top-left over the photo's width."""
-    place, when = writing
-    if not (place or when):
+def _write_foot(card: Image.Image, writing, iw: int, x: int, y: int, foot: int) -> None:
+    """A polaroid's foot in the marker hand, turned a touch anticlockwise:
+    the big line (place, or the print's name) over the small one (date, or
+    where and when the print is from), each shrunk to fit, sized as shares
+    of the foot (POLAROID_HAND); either alone takes the big size in the
+    middle; neither leaves the foot blank. `card`, (x, y) (the foot's
+    top-left over the picture's width), iw and foot are all in the card's
+    own (supersampled) px."""
+    big, small = writing
+    if not (big or small):
         return
-    layer = Image.new("RGBA", (pw * s, Y(foot) * s), (0, 0, 0, 0))
+    (b_hi, b_lo), s_hi, s_lo = POLAROID_HAND
+    layer = Image.new("RGBA", (iw, foot), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    max_w, mid = (pw - 8) * s, layer.width / 2
-    if place and when:
-        text, z = _fit_place(d, place, max_w, s, Y)
-        d.text((mid, Y(44) * s), text, font=_hand(Y(z) * s, POLAROID_HAND_PLACE_W),
+    max_w, mid = iw - 8, iw / 2
+    sizes = (round(b_hi * foot), round(b_lo * foot))
+    if big and small:
+        text, z = _fit_place(d, big, max_w, sizes)
+        d.text((mid, 0.45 * foot), text, font=_hand(z, POLAROID_HAND_W[0]),
                fill=POLAROID_HAND_INK, anchor="ms")
-        d.text((mid, Y(76) * s), when, font=_hand(Y(POLAROID_HAND_DATE) * s, POLAROID_HAND_DATE_W),
+        text, z = _fit_place(d, small, max_w, (round(s_hi * foot), round(s_lo * foot)),
+                             POLAROID_HAND_W[1])
+        d.text((mid, 0.8 * foot), text, font=_hand(z, POLAROID_HAND_W[1]),
                fill=POLAROID_HAND_INK, anchor="ms")
     else:
-        text, z = _fit_place(d, place or when, max_w, s, Y)
-        d.text((mid, Y(56) * s), text, font=_hand(Y(z) * s, POLAROID_HAND_PLACE_W),
+        text, z = _fit_place(d, big or small, max_w, sizes)
+        d.text((mid, 0.62 * foot), text, font=_hand(z, POLAROID_HAND_W[0]),
                fill=POLAROID_HAND_INK, anchor="ms")
     layer = layer.rotate(POLAROID_HAND_TURN, resample=Image.BICUBIC)
-    card.alpha_composite(layer, (x * s, y * s))
+    card.alpha_composite(layer, (x, y))
 
 
-def _card_image(card: _Card, pw: int, ph: int, tilt: float, X, Y):
-    """The card drawn upright and supersampled, then turned `tilt` degrees
-    clockwise and brought to frame scale: (RGBA image, its upright width
-    and height, its hole centres in upright card px)."""
+def _card_image(card: _Card, cw: int, tilt: float, hole: bool = False):
+    """The polaroid `cw` frame px wide, drawn upright and supersampled, the
+    picture resized once from its source to its final size, then turned
+    `tilt` degrees clockwise and brought to frame scale: (RGBA image, its
+    upright height, the punched hole's centre in upright card px from its
+    top-left). The hole is drawn only with `hole` (a card on a string)."""
     ss = TWINE_SS
-    side, top_b, foot = X(POLAROID_SIDE), Y(POLAROID_TOP), Y(card.foot)
-    cw, ch = pw + 2 * side, top_b + ph + foot
+    pad, iw, ih, foot = _polaroid_dims(cw, card.photo.width / card.photo.height)
+    ch = pad + ih + foot
     img = Image.new("RGBA", (cw * ss, ch * ss), (0, 0, 0, 0))
     cd = ImageDraw.Draw(img)
     cd.rounded_rectangle([0, 0, cw * ss - 1, ch * ss - 1], radius=3 * ss, fill=WHITE,
                          outline=POLAROID_INK, width=2 * ss)
-    img.paste(card.photo.resize((pw * ss, ph * ss), Image.LANCZOS), (side * ss, top_b * ss))
-    edge = Image.new("RGBA", img.size, (0, 0, 0, 0))   # the photo's own faint edge
-    ImageDraw.Draw(edge).rectangle([side * ss, top_b * ss, (side + pw) * ss - 1,
-                                    (top_b + ph) * ss - 1], outline=(0, 0, 0, 77),
+    img.paste(card.photo.resize((iw * ss, ih * ss), Image.LANCZOS), (pad * ss, pad * ss))
+    edge = Image.new("RGBA", img.size, (0, 0, 0, 0))   # the picture's own faint edge
+    ImageDraw.Draw(edge).rectangle([pad * ss, pad * ss, (pad + iw) * ss - 1,
+                                    (pad + ih) * ss - 1], outline=(0, 0, 0, 77),
                                    width=round(1.5 * ss))
     img = Image.alpha_composite(img, edge)
-    if card.writing:
-        _write_foot(img, card.writing, pw, side, top_b + ph, card.foot, ss, Y)
-    cd = ImageDraw.Draw(img)
-    holes = [(cw / 2, Y(POLAROID_HOLE_IN)), (cw / 2, ch - Y(POLAROID_HOLE_IN))]
-    r = POLAROID_HOLE_R * ss
-    for hx, hy in holes:
-        cd.ellipse([hx * ss - r, hy * ss - r, hx * ss + r, hy * ss + r],
-                   fill=POLAROID_HOLE, outline=POLAROID_INK, width=round(1.6 * ss))
+    _write_foot(img, card.writing, iw * ss, pad * ss, (pad + ih) * ss, foot * ss)
+    hx, hy = cw / 2, pad * 0.55
+    if hole:
+        r = max(4, pad * 0.25) * ss
+        ImageDraw.Draw(img).ellipse([hx * ss - r, hy * ss - r, hx * ss + r, hy * ss + r],
+                                    fill=POLAROID_HOLE, outline=POLAROID_INK,
+                                    width=round(1.6 * ss))
     # PIL turns anticlockwise for a positive angle; the tilt is clockwise-positive.
     img = img.rotate(-tilt, resample=Image.BICUBIC, expand=True)
     img = img.resize((round(img.width / ss), round(img.height / ss)), Image.LANCZOS)
-    return img, cw, ch, holes
+    return img, ch, (hx, hy)
 
 
 def _hang(img: Image.Image, card: Image.Image, cx: float, cy: float, X, Y):
@@ -2126,54 +2457,6 @@ def _hang(img: Image.Image, card: Image.Image, cx: float, cy: float, X, Y):
     img.paste(BLACK, (x0 - reach + X(sx), y0 - reach + Y(sy)), shadow)
     img.paste(card.convert("RGB"), (x0, y0), alpha)
     return (x0, y0, x0 + card.width, y0 + card.height)
-
-
-def _draw_polaroids(img: Image.Image, cards: list[_Card], top: float, list_top: int,
-                    X, Y) -> tuple[int, int, int, int]:
-    """Hang one or two cards, as tilted polaroids with soft shadows, on one
-    twine through their punched holes: in from over the top border left of
-    the caption, through each card, and out of the last one's bottom hole
-    fading into the todo list at `list_top`. They hang between `top` and
-    POLAROID_BOTTOM (and POLAROID_CLEAR above the list). One card is
-    centred at POLAROID_CX, tilted POLAROID_TILT; a pair is stacked from
-    `top` (_pair_layout), the first drawn over the second. Returns the
-    rectangle around the cards (frame px)."""
-    bottom = min(Y(POLAROID_BOTTOM), list_top - Y(POLAROID_CLEAR))
-    if len(cards) == 1:
-        c = cards[0]
-        pw, ph = _polaroid_size(c.photo.width / c.photo.height, bottom - top, X, Y, c.foot)
-        hung, joined = [_Hung(pw, ph, X(POLAROID_CX), (top + bottom) / 2, POLAROID_TILT)], True
-    else:
-        hung, joined = _pair_layout(cards, top, bottom, img.width, X, Y)
-    drawn = []
-    for c, h in zip(cards, hung):
-        card, cw, ch, holes = _card_image(c, h.pw, h.ph, h.tilt, X, Y)
-        at = _turn(h.cx, h.cy, h.tilt)
-        drawn.append((card, h, [at(hx - cw / 2, hy - ch / 2) for hx, hy in holes]))
-    rects = {}
-    for i in reversed(range(len(drawn))):     # the first card hangs over the second
-        card, h, _ = drawn[i]
-        rects[i] = _hang(img, card, h.cx, h.cy, X, Y)
-    rect = (min(r[0] for r in rects.values()), min(r[1] for r in rects.values()),
-            max(r[2] for r in rects.values()), max(r[3] for r in rects.values()))
-    _draw_twine(img, [holes for _, _, holes in drawn], joined, rect[3], list_top, X, Y)
-    return rect
-
-
-def _quad(p0, c, p1, step: float) -> list[tuple[float, float]]:
-    """Points along a quadratic Bézier about `step` px apart."""
-    n = max(8, int(math.dist(p0, p1) / step))
-    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * c[0] + t * t * p1[0],
-             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * c[1] + t * t * p1[1])
-            for t in (i / n for i in range(n + 1))]
-
-
-def _bowed(p0, p1, bow: float, step: float):
-    """A quadratic from p0 to p1 bowed sideways by `bow` px at its middle."""
-    length = math.dist(p0, p1) or 1
-    nx, ny = -(p1[1] - p0[1]) / length, (p1[0] - p0[0]) / length
-    c = ((p0[0] + p1[0]) / 2 + nx * bow, (p0[1] + p1[1]) / 2 + ny * bow)
-    return _quad(p0, c, p1, step)
 
 
 def _rope(d: ImageDraw.ImageDraw, pts, s: float) -> None:
@@ -2199,7 +2482,7 @@ def _rope(d: ImageDraw.ImageDraw, pts, s: float) -> None:
 
 
 def _knot(d: ImageDraw.ImageDraw, x: float, y: float, s: float) -> None:
-    """A small knot at a hole: two short loose ends and the knot itself."""
+    """A small knot: two short loose ends and the knot itself."""
     for a in (-0.6, 0.5):
         end = (x + math.sin(a) * 12 * s,
                y + (math.cos(a) * 10 - 14 * (1 if a < 0 else -0.2)) * s)
@@ -2209,52 +2492,6 @@ def _knot(d: ImageDraw.ImageDraw, x: float, y: float, s: float) -> None:
               outline=TWINE_OUTLINE + (255,), width=round(2 * s))
     d.line([(x - 3 * s, y - 2 * s), (x + 2 * s, y + 3 * s)], fill=TWINE_PLY + (255,),
            width=max(1, round(1.2 * s)))
-
-def _draw_twine(img: Image.Image, holes, joined: bool, cards_bottom: int,
-                list_top: int, X, Y) -> None:
-    """The twine on its own layer, composited over the cards: in from above
-    the top border, curving into the first card's top hole, out of its
-    bottom hole into the next card's top hole (unless `joined` is False:
-    the second card is tucked under the first and that run is hidden), and
-    out of the last bottom hole down towards the todo list, fading out
-    between the cards and the list's top. `holes` is [(top, bottom)] per
-    card, frame px."""
-    from PIL import ImageChops
-    ss = TWINE_SS
-    # The layer covers the right half: the twine never reaches further left.
-    lx0 = img.width // 2
-    layer = Image.new("RGBA", ((img.width - lx0) * ss, img.height * ss), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-
-    def at(p):
-        return ((p[0] - lx0) * ss, p[1] * ss)
-    first_top, last_bottom = holes[0][0], holes[-1][1]
-    # Down at TWINE_TOP_X, well left of the caption (at most X(400) wide,
-    # right-aligned), turning towards the hole only below it: the card's
-    # top is POLAROID_CLEAR under the caption.
-    runs = [_quad((X(TWINE_TOP_X), -Y(12)), (X(TWINE_TOP_X), first_top[1]), first_top, 3)]
-    if len(holes) > 1 and joined:
-        runs.append(_bowed(holes[0][1], holes[1][0], TWINE_PAIR_BOW, 3))
-    runs.append(_bowed(last_bottom, (X(POLAROID_CX + 4), list_top + Y(30)), 16, 3))
-    for run in runs:
-        _rope(d, [at(p) for p in run], ss)
-    knots = [(first_top, -1), (holes[0][1], 1)]
-    if len(holes) > 1:
-        if joined:
-            knots.append((holes[1][0], -1))
-        knots.append((holes[1][1], 1))
-    for (x, y), dy in knots:
-        _knot(d, *at((x, y + dy)), ss)
-    layer = layer.resize((img.width - lx0, img.height), Image.LANCZOS)
-
-    # Fade the tail out between just below the cards and the list's top.
-    f0, f1 = cards_bottom + Y(10), list_top
-    ramp = Image.new("L", (1, img.height))
-    ramp.putdata([255 if y <= f0 else 0 if y >= f1 else round(255 * (f1 - y) / (f1 - f0))
-                  for y in range(img.height)])
-    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), ramp.resize(layer.size)))
-    region = img.crop((lx0, 0, img.width, img.height)).convert("RGBA")
-    img.paste(Image.alpha_composite(region, layer).convert("RGB"), (lx0, 0))
 
 
 # ── bingo ─────────────────────────────────────────────────────────────────────
