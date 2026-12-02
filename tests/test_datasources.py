@@ -853,6 +853,39 @@ def test_photo_failure_keeps_the_last_pick_and_waits_to_retry(immich, caplog, mo
     assert datasources.get_photo(day + timedelta(days=1))["id"] == "asset-2"
 
 
+def test_two_photos_are_two_assets_and_one_hangs_alone_when_immich_has_one(immich, caplog):
+    """Two-photos mode (DECISIONS §39) hangs two different assets, even
+    when the search repeats one; with only one usable photo, that one
+    hangs alone, the shortfall is warned once, and the next render that
+    hour doesn't ask again."""
+    immich["results"] = [[_asset(1), _asset(1), _asset(2, make=None), _asset(3)]]
+    day = date(2026, 11, 23)
+    assert [p["id"] for p in datasources.get_photos(2, day)] == ["asset-1", "asset-3"]
+    immich["results"] = [[_asset(4), _asset(5, make=None)]]
+    with caplog.at_level("WARNING", logger="inkplate.datasources"):
+        assert [p["id"] for p in datasources.get_photos(2, day + timedelta(days=1))] == ["asset-4"]
+        assert [p["id"] for p in datasources.get_photos(2, day + timedelta(days=1))] == ["asset-4"]
+    assert len(immich["bodies"]) == 2
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
+
+
+def test_a_single_pick_photo_json_still_loads_and_gains_a_second(immich):
+    """photo.json as §32 wrote it ({"pick": ...}) still shows its photo; a
+    second photo asked for the same day is added to it, never the same
+    asset, and the first is not chosen again."""
+    from PIL import Image
+    day = date(2026, 11, 23)
+    Image.new("RGB", (40, 30)).save(datasources._photo_dir() / "asset-1.jpg")
+    old = {"id": "asset-1", "file": "asset-1.jpg", "for_date": day.isoformat(), "taken": None,
+           "place": "Portland, Oregon", "width": 40, "height": 30}
+    datasources._cache_write(datasources.PHOTO_CACHE, {"pick": old})
+    assert datasources.get_photo(day)["place"] == "Portland, Oregon"
+    assert not immich["bodies"]
+    immich["results"] = [[_asset(1), _asset(2)]]
+    assert [p["id"] for p in datasources.get_photos(2, day)] == ["asset-1", "asset-2"]
+    assert immich["previews"] == ["asset-2"]
+
+
 @pytest.mark.parametrize("city, state, country, expected", [
     ("Portland", "Oregon", "United States of America", "Portland, Oregon"),
     ("Singapore", "Singapore", "Singapore", "Singapore"),            # state = city: the country, deduped

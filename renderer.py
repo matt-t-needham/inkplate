@@ -70,6 +70,7 @@ def render(force_new_version: bool = False) -> dict:
     screen_name = cfg["screen"]
     card = _bingo_card(cfg)   # in meta, so ensure_fresh sees the pane pick another card
     rotation = cfg["rotation"]
+    pictures = cfg["line_pictures"]   # in meta too: the pane's Line pictures choice
     t0 = time.monotonic()
 
     img = screens.SCREENS[screen_name](*upright_size(rotation))
@@ -98,6 +99,7 @@ def render(force_new_version: bool = False) -> dict:
         "rendered_at": time.time(),
         "screen": screen_name,
         "bingo_card": card,
+        "line_pictures": pictures,
         "rotation": rotation,
         "image_version": cfg["image_version"],
         "content_hash": content_hash,
@@ -154,8 +156,8 @@ def sleep_seconds(cfg: dict, now: float | None = None) -> int:
 
 def ensure_fresh() -> dict:
     """Render if there is no cached frame, the screen changed (including the
-    bingo card chosen on the pane), or the cache predates the current wake
-    slot. Returns current meta. Every failure is
+    bingo card or the line's pictures chosen on the pane), or the cache
+    predates the current wake slot. Returns current meta. Every failure is
     logged here before it is raised (callers rely on that)."""
     try:
         cfg = state.load_config()
@@ -165,6 +167,7 @@ def ensure_fresh() -> dict:
             m is None
             or m.get("screen") != cfg["screen"]
             or m.get("bingo_card") != _bingo_card(cfg)
+            or m.get("line_pictures") != cfg["line_pictures"]
             or m.get("rotation", 0) != cfg["rotation"]
             or m.get("rendered_at", 0) < slot_start - config.WAKE_GRACE_S
             or not dithered_path().exists()

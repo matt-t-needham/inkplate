@@ -980,8 +980,8 @@ def find_animal(file: str) -> dict | None:
 
 
 # ── daily photo (Immich, DECISIONS §32) ───────────────────────────────────────
-# One photo a day from the household's Immich for the portrait daily screen,
-# chosen once per local day (the container's TZ, DECISIONS §11) and kept in
+# One photo a day from the household's Immich for the portrait daily screen
+# (two in its two-photos mode, DECISIONS §39), chosen once per local day (the container's TZ, DECISIONS §11) and kept in
 # DATA_DIR/cache/ so every render that day shows the same one.
 
 PHOTO_CACHE = "photo.json"
@@ -1052,24 +1052,29 @@ def _taken(asset: dict) -> str | None:
         return None
 
 
-def _pick_photo(day: date) -> dict:
-    """Choose and download the day's photo. Raises when there is none to
-    show or Immich fails."""
+def _pick_photos(day: date, n: int, exclude: set[str] = frozenset()) -> list[dict]:
+    """Choose and download up to `n` photos for `day`, none of them an asset
+    in `exclude`, from one search. Returns fewer than `n` when the search
+    has fewer usable ones; raises when it has none, or Immich fails."""
     from io import BytesIO
     from PIL import Image, ImageOps
     after = _months_before(day, config.PHOTO_WINDOW_MONTHS)
     base = {"type": "IMAGE", "withExif": True, "size": PHOTO_BATCH}
     found: list[dict] = []
     for body in ({**base, "takenAfter": f"{after.isoformat()}T00:00:00.000Z"}, base):
-        found = [a for a in _immich_post("/search/random", body) if _camera_photo(a)]
+        found = list({a["id"]: a for a in _immich_post("/search/random", body)
+                      if _camera_photo(a) and a.get("id") not in exclude}.values())
         if found:
             break
         if "takenAfter" in body:
             log.info("no camera photos taken since %s; choosing from older ones", after)
     if not found:
-        raise LookupError("no camera photos with a preview in Immich")
-    missing = []
-    for asset in found[:PHOTO_TRIES]:
+        other = " other" if exclude else ""
+        raise LookupError(f"no{other} camera photos with a preview in Immich")
+    picks, missing = [], []
+    for asset in found[:PHOTO_TRIES + n - 1]:
+        if len(picks) == n:
+            break
         try:
             raw = _immich_bytes(f"/assets/{asset['id']}/thumbnail", {"size": "preview"})
         except httpx.HTTPStatusError as e:
@@ -1086,12 +1091,14 @@ def _pick_photo(day: date) -> dict:
         img.save(tmp, "JPEG", quality=92)
         os.replace(tmp, _photo_dir() / name)
         exif = asset.get("exifInfo") or {}
-        return {"id": asset["id"], "file": name, "for_date": day.isoformat(),
-                "taken": _taken(asset),
-                "place": photo_place(exif.get("city"), exif.get("state"), exif.get("country")),
-                "city": exif.get("city"), "state": exif.get("state"),
-                "country": exif.get("country"), "width": img.width, "height": img.height}
-    raise LookupError(f"no preview for {len(missing)} candidate photos (404)")
+        picks.append({"id": asset["id"], "file": name, "for_date": day.isoformat(),
+                      "taken": _taken(asset),
+                      "place": photo_place(exif.get("city"), exif.get("state"), exif.get("country")),
+                      "city": exif.get("city"), "state": exif.get("state"),
+                      "country": exif.get("country"), "width": img.width, "height": img.height})
+    if not picks:
+        raise LookupError(f"no preview for {len(missing)} candidate photos (404)")
+    return picks
 
 
 def _with_path(pick: dict | None) -> dict | None:
@@ -1102,53 +1109,134 @@ def _with_path(pick: dict | None) -> dict | None:
     return {**pick, "path": str(path)} if path.exists() else None
 
 
-def _prune_photos(keep: str) -> None:
-    """Keep the current preview and the newest others, up to PHOTO_KEEP."""
-    others = sorted((p for p in _photo_dir().glob("*.jpg") if p.name != keep),
+def _prune_photos(keep: set[str]) -> None:
+    """Keep the stored picks' previews and the newest others, up to PHOTO_KEEP
+    in all."""
+    others = sorted((p for p in _photo_dir().glob("*.jpg") if p.name not in keep),
                     key=lambda p: p.stat().st_mtime, reverse=True)
-    for p in others[max(0, config.PHOTO_KEEP - 1):]:
+    for p in others[max(0, config.PHOTO_KEEP - len(keep)):]:
         try:
             p.unlink()
         except OSError as e:
             log.warning("could not prune photo preview %s: %s", p.name, e)
 
 
-def get_photo(day: date | None = None) -> dict | None:
-    """The day's photo: {id, path, for_date, taken (ISO date or None), place
-    (photo_place, or None), city, state, country, width, height}, or None
-    when there is none to show. Chosen once per local day; a later render
-    the same day reuses it without asking Immich. If choosing fails, the
-    last good pick is kept (even an earlier day's) and the next try waits
-    PHOTO_RETRY_S, so a failure is logged once per attempt rather than per
-    render. Never raises: the render goes on without a photo."""
+def _store_photos(first: dict | None, second: dict | None, tried: dict | None) -> None:
+    """photo.json: {"pick": the first photo, "second": the second (two-photos
+    mode, DECISIONS §39), "tried": the last failed attempt}. "pick" is the
+    shape §32 stored, so an older file still loads and an older build can
+    still read a newer one."""
+    out = {k: v for k, v in (("pick", first), ("second", second), ("tried", tried)) if v}
+    _cache_write(PHOTO_CACHE, out)
+    _prune_photos({p["file"] for p in (first, second) if p})
+
+
+def _shown(first: dict | None, second: dict | None, count: int) -> list[dict]:
+    """The photos that hang: the first, and with count 2 the second unless
+    it is the same asset."""
+    out = [p for p in (first,) if p]
+    if count == 2 and second and (not first or second["id"] != first["id"]):
+        out.append(second)
+    return out
+
+
+def _photo_key_set() -> bool:
     global _photo_off_warned
+    if config.IMMICH_FRAME_API_KEY:
+        return True
+    if not _photo_off_warned:
+        log.warning("daily photo off: IMMICH_FRAME_API_KEY is not set")
+        _photo_off_warned = True
+    return False
+
+
+def get_photos(count: int = 1, day: date | None = None) -> list[dict]:
+    """The day's photos, `count` (1 or 2) at most: each {id, path, for_date,
+    taken (ISO date or None), place (photo_place, or None), city, state,
+    country, width, height}. Chosen once per local day; a later render the
+    same day reuses them without asking Immich, and a second photo asked
+    for later the same day is added to the first (never the same asset).
+    If choosing fails, the last good picks are kept (even an earlier day's)
+    and the next try waits PHOTO_RETRY_S, so a failure is logged once per
+    attempt rather than per render; too few usable photos counts as a
+    failure for the missing one. Never raises: the render goes on without."""
+    if not _photo_key_set():
+        return []
+    day = day or date.today()
+    today = day.isoformat()
+    with _photo_lock:
+        cached = _cache_read(PHOTO_CACHE) or {}
+        first, second = _with_path(cached.get("pick")), _with_path(cached.get("second"))
+        have_first = bool(first and first.get("for_date") == today)
+        have_second = bool(second and second.get("for_date") == today
+                           and first and second["id"] != first["id"])
+        if have_first and (count == 1 or have_second):
+            return _shown(first, second, count)
+        tried = cached.get("tried") or {}
+        if tried.get("for") == today and time.time() - tried.get("at", 0) < config.PHOTO_RETRY_S:
+            return _shown(first, second, count)
+        need = 1 if have_first else count
+        try:
+            picks = _pick_photos(day, need, {first["id"]} if have_first else set())
+        except Exception as e:
+            # Deliberately broad: whatever went wrong (Immich down, a bad
+            # response, a full disk), the panel keeps the last photos.
+            # Reported here, once per attempt.
+            kept = _shown(first, second, count)
+            what = ("keeping the photo" + "s" * (len(kept) > 1) + " from "
+                    + ", ".join(dict.fromkeys(p["for_date"] for p in kept))) if kept else "no photo to show"
+            slot = "second photo" if have_first else "photo"
+            log.warning("daily %s pick for %s failed (%s): %s: %s",
+                        slot, day, what, type(e).__name__, e)
+            _log_event(f"daily {slot} pick failed ({what}): {type(e).__name__}: {e}")
+            _store_photos(cached.get("pick"), cached.get("second"), {"for": today, "at": time.time()})
+            return kept
+        tried = None
+        if have_first:
+            second = picks[0]
+        else:
+            first = picks[0]
+            second = picks[1] if len(picks) > 1 else (second if count == 1 else None)
+            if count == 2 and len(picks) < 2:
+                log.warning("daily second photo for %s: Immich had only one usable photo; "
+                            "the first hangs alone", day)
+                _log_event("daily second photo pick failed: only one usable photo")
+                tried = {"for": today, "at": time.time()}
+        _store_photos(_bare(first), _bare(second), tried)
+        for p in picks:
+            log.info("photo for %s: asset %s", day, p["id"])
+        return _shown(_with_path(first), _with_path(second), count)
+
+
+def get_photo(day: date | None = None) -> dict | None:
+    """The day's one photo (get_photos with count 1), or None."""
+    photos = get_photos(1, day)
+    return photos[0] if photos else None
+
+
+def cycle_photos(count: int, day: date | None = None) -> list[dict]:
+    """The pane's "Next photo(s)": choose `count` new photos for the day, none
+    of them one stored now, and store them as the day's picks (so they hold
+    all day and survive a restart). Raises on any failure, including too
+    few new photos, and then the stored picks are left as they were."""
     if not config.IMMICH_FRAME_API_KEY:
-        if not _photo_off_warned:
-            log.warning("daily photo off: IMMICH_FRAME_API_KEY is not set")
-            _photo_off_warned = True
-        return None
+        raise LookupError("IMMICH_FRAME_API_KEY is not set")
     day = day or date.today()
     with _photo_lock:
         cached = _cache_read(PHOTO_CACHE) or {}
-        last = _with_path(cached.get("pick"))
-        if last and last.get("for_date") == day.isoformat():
-            return last
-        tried = cached.get("tried") or {}
-        if tried.get("for") == day.isoformat() and time.time() - tried.get("at", 0) < config.PHOTO_RETRY_S:
-            return last
-        try:
-            pick = _pick_photo(day)
-        except Exception as e:
-            # Deliberately broad: whatever went wrong (Immich down, a bad
-            # response, a full disk), the panel keeps the last photo. Reported
-            # here, once per attempt.
-            kept = f"keeping the photo from {last['for_date']}" if last else "no photo to show"
-            log.warning("daily photo pick for %s failed (%s): %s: %s",
-                        day, kept, type(e).__name__, e)
-            _log_event(f"daily photo pick failed ({kept}): {type(e).__name__}: {e}")
-            _cache_write(PHOTO_CACHE, {**cached, "tried": {"for": day.isoformat(), "at": time.time()}})
-            return last
-        _cache_write(PHOTO_CACHE, {"pick": pick})
-        _prune_photos(keep=pick["file"])
-        log.info("photo for %s: asset %s", day, pick["id"])
-        return _with_path(pick)
+        old = [p for p in (cached.get("pick"), cached.get("second")) if p and p.get("id")]
+        picks = _pick_photos(day, count, {p["id"] for p in old})
+        if len(picks) < count:
+            raise LookupError(f"only {len(picks)} new photo in Immich, {count} needed")
+        # In one-photo mode the second is kept as it was: it shows again if
+        # the pane switches to two photos today.
+        second = picks[1] if count == 2 else cached.get("second")
+        _store_photos(picks[0], second, None)
+        for p in picks:
+            log.info("photo for %s (cycled): asset %s", day, p["id"])
+        return [_with_path(p) for p in picks]
+
+
+def _bare(pick: dict | None) -> dict | None:
+    """A pick as stored: without its local path."""
+    return {k: v for k, v in pick.items() if k != "path"} if pick else None

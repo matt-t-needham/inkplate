@@ -24,6 +24,9 @@ log = logging.getLogger("inkplate.state")
 _lock = threading.RLock()
 
 ROTATIONS = (0, 90, 180, 270)
+# What hangs on the portrait daily screen's washing line (DECISIONS §39):
+# the animal print and the day's photo, or two photos. The first is the default.
+LINE_PICTURES = ("print_photo", "two_photos")
 
 DEFAULT_CONFIG = {
     # How long the device deep-sleeps between refreshes: wake slots every
@@ -45,6 +48,9 @@ DEFAULT_CONFIG = {
     "rotation": 90,
     # Which portrait arrangement to use when rotated (screens.PORTRAIT_LAYOUTS).
     "portrait_layout": screens.DEFAULT_PORTRAIT_LAYOUT,
+    # The portrait daily line's pictures: one of LINE_PICTURES. Landscape
+    # and the dashboard always draw the print.
+    "line_pictures": LINE_PICTURES[0],
     # Tethered mode: device skips deep sleep and polls fast. For bring-up.
     "tethered": False,
     "tethered_poll_seconds": config.DEFAULT_TETHERED_POLL_SECONDS,
@@ -122,6 +128,10 @@ def load_config() -> dict:
         cfg["reviewed_images"] = []
     if cfg["portrait_layout"] not in screens.PORTRAIT_LAYOUTS:
         cfg["portrait_layout"] = screens.DEFAULT_PORTRAIT_LAYOUT
+    if cfg["line_pictures"] not in LINE_PICTURES:
+        log.warning("line_pictures %r is unknown, falling back to %s",
+                    cfg["line_pictures"], LINE_PICTURES[0])
+        cfg["line_pictures"] = LINE_PICTURES[0]
     try:
         _bingo_card(cfg["bingo_card"])
     except ValueError:
@@ -220,6 +230,10 @@ def _apply(cfg: dict, changes: dict) -> dict:
         if changes["portrait_layout"] not in screens.PORTRAIT_LAYOUTS:
             raise ValueError(f"unknown portrait layout: {changes['portrait_layout']}")
         cfg["portrait_layout"] = changes["portrait_layout"]
+    if "line_pictures" in changes:
+        if changes["line_pictures"] not in LINE_PICTURES:
+            raise ValueError(f"line_pictures must be one of {', '.join(LINE_PICTURES)}")
+        cfg["line_pictures"] = changes["line_pictures"]
     if "tethered" in changes:
         cfg["tethered"] = bool(changes["tethered"])
     if "tethered_poll_seconds" in changes:

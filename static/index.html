@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>inkplate_dash</title>
+<title>Inkplate</title>
 <link rel="icon" type="image/svg+xml" href="https://bix.computer/favicon.svg">
 <style>
   /* Catppuccin Mocha — house palette (matches bix-ai / bix-demucs) */
@@ -21,8 +21,8 @@
     display:flex; align-items:center; gap:14px;
     padding:14px 22px; border-bottom:1px solid var(--surface1);
   }
-  header h1 { font-size:17px; margin:0; }
-  header h1 em { color:var(--mauve); font-style:normal; }
+  header h1 { font-size:20px; font-weight:300; letter-spacing:-.02em; margin:0; }
+  .bix-dot { font-style:normal; color:var(--bix-accent, #fab387); }
   .dev-badge { display:flex; align-items:center; gap:7px; color:var(--subtext); font-size:13px; }
   .dot { width:9px; height:9px; border-radius:50%; background:var(--surface1); }
   .dot.ok   { background:var(--green); }
@@ -113,11 +113,18 @@
   #card-list button { border:1px solid var(--surface1); border-radius:8px; }
   #card-note { color:var(--subtext); font-size:13px; }
   #card-note:empty { display:none; }
+  /* The daily line's pictures, under the switcher while Daily is shown. */
+  .line-pick { padding-top:10px; }
+  .line-pick[hidden] { display:none; }
+  .line-pick .k { color:var(--subtext); }
+  .line-pick .hint { color:var(--subtext); font-size:13px; flex-basis:100%; }
+  /* Next animal / Next photo: tap-sized */
+  .preview-bar button { min-height:44px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>inkplate<em>_</em>dash</h1>
+  <h1>Inkplate<i class="bix-dot">.</i></h1>
   <div class="dev-badge"><span class="dot" id="dev-dot"></span><span id="dev-status">loading…</span></div>
 </header>
 
@@ -141,6 +148,15 @@
   <span id="card-note"></span>
   <span class="msg" id="card-msg"></span>
 </div>
+<div class="switcher line-pick" id="line-pick" role="group" aria-labelledby="line-pick-k" hidden>
+  <span class="k" id="line-pick-k">Line pictures</span>
+  <div class="seg">
+    <button type="button" data-pictures="print_photo" aria-pressed="false">Animal + photo</button>
+    <button type="button" data-pictures="two_photos" aria-pressed="false">Two photos</button>
+  </div>
+  <span class="msg" id="line-msg"></span>
+  <span class="hint">Portrait only: the landscape daily and the dashboard keep the print.</span>
+</div>
 
 <main>
   <div class="col">
@@ -150,6 +166,8 @@
       <div class="preview-bar">
         <button class="primary" id="btn-render">Render now → push</button>
         <button class="ghost" id="btn-cycle-animal">Next animal</button>
+        <button class="ghost" id="btn-cycle-photo">Next photo</button>
+        <span class="msg" id="cycle-msg"></span>
       </div>
     </div>
 
@@ -286,6 +304,23 @@ async function cycle(what, btn) {
 }
 $('btn-cycle-animal').addEventListener('click', e => cycle('animal', e.target));
 
+// Next photo(s): Immich is often the thing that's down, so a failure is
+// shown beside the button rather than in a dialog. Labelled by the mode.
+let photoLabel = 'Next photo';
+$('btn-cycle-photo').addEventListener('click', async e => {
+  const btn = e.target;
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    await api('POST', 'api/cycle', {what: 'photo'});
+    await loadState();
+    refreshPreviewImg();
+  } catch (err) {
+    flash($('cycle-msg'), photoLabel + ' failed: ' + err.message, false, 8000);
+  } finally {
+    btn.disabled = false; btn.textContent = photoLabel;
+  }
+});
+
 $('btn-save').addEventListener('click', async () => {
   const msg = $('save-msg');
   msg.textContent = ''; msg.className = '';
@@ -337,6 +372,8 @@ async function setConfig(change, msgEl) {
 }
 document.querySelectorAll('.switcher button[data-screen]').forEach(b =>
   b.addEventListener('click', () => setConfig({screen: b.dataset.screen}, $('switch-msg'))));
+document.querySelectorAll('.switcher button[data-pictures]').forEach(b =>
+  b.addEventListener('click', () => setConfig({line_pictures: b.dataset.pictures}, $('line-msg'))));
 // The person row only filters the cards shown (never saved); it starts on
 // the chosen card's owner once the cards have loaded.
 document.querySelectorAll('#card-pick button[data-owner]').forEach(b =>
@@ -349,6 +386,12 @@ function renderScreen(st) {
   document.querySelectorAll('.switcher button[data-screen]').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.screen === cfg.screen)));
   $('card-pick').hidden = cfg.screen !== 'bingo';
+  $('line-pick').hidden = cfg.screen !== 'daily';
+  document.querySelectorAll('.switcher button[data-pictures]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.pictures === cfg.line_pictures)));
+  photoLabel = cfg.line_pictures === 'two_photos' ? 'Next photos' : 'Next photo';
+  const pb = $('btn-cycle-photo');
+  if (!pb.disabled) pb.textContent = photoLabel;
   chosenCard = cfg.bingo_card;
   if (cfg.screen === 'bingo') renderCards();
   const sel = $('f-screen');
@@ -401,9 +444,9 @@ function renderCards() {
     : '';
 }
 
-function flash(el, text, ok) {
+function flash(el, text, ok, ms = 3000) {
   el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err');
-  setTimeout(() => { el.textContent = ''; }, 3000);
+  setTimeout(() => { el.textContent = ''; }, ms);
 }
 async function api(method, url, body) {
   const r = await fetch(url, {method, headers:{'Content-Type':'application/json'},

@@ -196,6 +196,7 @@ async def _rerender(why: str) -> dict:
 async def api_config(request: Request):
     body = await request.json()
     allowed = {"refresh_minutes", "refresh_anchor", "screen", "rotation", "portrait_layout",
+               "line_pictures",
                "tethered", "tethered_poll_seconds",
                "latitude", "longitude", "location_name",
                "animal_period_days", "bingo_card",
@@ -227,8 +228,12 @@ async def api_render():
 @app.post("/api/cycle")
 async def api_cycle(request: Request):
     """Next animal: advance the daily animal sequence by one (persisted, so
-    device and preview stay in sync). Re-renders immediately; the version
-    bumps via the content hash."""
+    device and preview stay in sync). Next photo ("photo"): choose the
+    day's photo again from Immich, or both photos in two-photos mode
+    (DECISIONS §39), never one shown now, and keep the choice for the rest
+    of the day. Re-renders immediately; the version bumps via the content
+    hash. A photo that can't be chosen leaves the current ones up: 409
+    without an Immich key, 502 when Immich fails or has too few photos."""
     body = await request.json()
     what = body.get("what")
     cfg = state.load_config()
@@ -237,8 +242,25 @@ async def api_cycle(request: Request):
                                       animal_offset=cfg["animal_offset"] + 1)
         state.log_event("config", f"cycled animal (offset {cfg['animal_offset']})")
         m = await _rerender("cycle")
+    elif what == "photo":
+        count = 2 if cfg["line_pictures"] == "two_photos" else 1
+        noun = "photos" if count == 2 else "photo"
+        try:
+            picks = await asyncio.to_thread(datasources.cycle_photos, count)
+        except Exception as e:
+            # Broad on purpose: any failure keeps the current photos up, and
+            # is reported to the pane and the log, never passed off as success.
+            log.warning("next %s failed, keeping the current one%s: %s: %s",
+                        noun, "s" * (count == 2), type(e).__name__, e)
+            state.log_event("error", f"next {noun} failed: {type(e).__name__}: {e}")
+            no_key = not config.IMMICH_FRAME_API_KEY
+            raise HTTPException(409 if no_key else 502,
+                                "no Immich key set, so there are no photos" if no_key
+                                else f"could not choose new {noun}: {e}")
+        state.log_event("config", f"cycled {noun} ({', '.join(p['id'] for p in picks)})")
+        m = await _rerender("cycle")
     else:
-        raise HTTPException(400, "what must be animal")
+        raise HTTPException(400, "what must be animal or photo")
     return {"config": cfg, "render": m, "current": _current()}
 
 
