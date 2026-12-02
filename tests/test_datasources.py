@@ -803,14 +803,17 @@ def immich(data_dir, monkeypatch, no_network):
     return fake
 
 
-def test_photo_window_is_the_last_18_months_then_any_older(immich):
-    """An empty 18-month window falls back to the search without a date."""
-    immich["results"] = [[], [_asset(1)]]
+def test_one_photo_is_recent_then_falls_back_to_older_then_any(immich):
+    """The photo that hangs alone is from the last 14 days; an empty recent
+    window falls back to 2-18 months ago, then to any date (DECISIONS §40)."""
+    immich["results"] = [[], [], [_asset(1)]]
     p = datasources.get_photo(date(2026, 11, 30))
     assert p["id"] == "asset-1" and p["taken"] == "2026-08-19"
-    first, second = immich["bodies"]
-    assert first["takenAfter"].startswith("2025-05-30")    # 18 calendar months back
-    assert "takenAfter" not in second
+    recent, older, anytime = immich["bodies"]
+    assert recent["takenAfter"].startswith("2026-11-16") and "takenBefore" not in recent
+    assert older["takenAfter"].startswith("2025-05-30")     # 18 calendar months back
+    assert older["takenBefore"].startswith("2026-09-30")    # 2 calendar months back
+    assert "takenAfter" not in anytime and "takenBefore" not in anytime
 
 
 def test_photo_skips_screenshots_cameraless_and_previewless_assets(immich):
@@ -853,19 +856,27 @@ def test_photo_failure_keeps_the_last_pick_and_waits_to_retry(immich, caplog, mo
     assert datasources.get_photo(day + timedelta(days=1))["id"] == "asset-2"
 
 
-def test_two_photos_are_two_assets_and_one_hangs_alone_when_immich_has_one(immich, caplog):
-    """Two-photos mode (DECISIONS §39) hangs two different assets, even
-    when the search repeats one; with only one usable photo, that one
-    hangs alone, the shortfall is warned once, and the next render that
+def test_two_photos_are_recent_then_older_and_one_hangs_alone_when_immich_has_one(immich, caplog):
+    """Two-photos mode (DECISIONS §39, §40): the first from the recent
+    window, the second from its own 2-18-month search and never the first's
+    asset, even when that search offers it. An empty older window falls back
+    to anything before 2 months, then any date; with only the first usable,
+    it hangs alone, the shortfall is warned once, and the next render that
     hour doesn't ask again."""
-    immich["results"] = [[_asset(1), _asset(1), _asset(2, make=None), _asset(3)]]
-    day = date(2026, 11, 23)
+    day = date(2026, 11, 30)
+    immich["results"] = [[_asset(1)], [_asset(1), _asset(2, make=None), _asset(3)]]
     assert [p["id"] for p in datasources.get_photos(2, day)] == ["asset-1", "asset-3"]
-    immich["results"] = [[_asset(4), _asset(5, make=None)]]
+    second = immich["bodies"][1]
+    assert second["takenAfter"].startswith("2025-05-30")
+    assert second["takenBefore"].startswith("2026-09-30")
+    immich["results"] = [[_asset(4)], [], [_asset(4)], [_asset(4), _asset(5, make=None)]]
     with caplog.at_level("WARNING", logger="inkplate.datasources"):
         assert [p["id"] for p in datasources.get_photos(2, day + timedelta(days=1))] == ["asset-4"]
         assert [p["id"] for p in datasources.get_photos(2, day + timedelta(days=1))] == ["asset-4"]
-    assert len(immich["bodies"]) == 2
+    before_two_months = immich["bodies"][4]
+    assert "takenAfter" not in before_two_months
+    assert before_two_months["takenBefore"].startswith("2026-10-01")
+    assert len(immich["bodies"]) == 6
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
 
 

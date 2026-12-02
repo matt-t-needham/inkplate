@@ -460,7 +460,7 @@ def test_next_photo_never_repeats_the_shown_one_and_holds_for_the_day(client, im
     assert any("cycled photo (asset-3)" in e["message"] for e in state.read_events())
 
     client.post("/api/config", json={"line_pictures": "two_photos"})
-    immich["results"] = [[_asset(4)], [_asset(3), _asset(4), _asset(5), _asset(6)]]
+    immich["results"] = [[_asset(4)], [_asset(3), _asset(4), _asset(5)], [_asset(4), _asset(5), _asset(6)]]
     assert [p["id"] for p in datasources.get_photos(2)] == ["asset-3", "asset-4"]
     assert client.post("/api/cycle", json={"what": "photo"}).status_code == 200
     assert [p["id"] for p in datasources.get_photos(2)] == ["asset-5", "asset-6"]
@@ -473,7 +473,7 @@ def test_next_photo_failure_keeps_the_photo_and_returns_an_error(client, immich,
 
     def down():
         raise ConnectionError("immich unreachable")
-    immich["results"] = [[_asset(1)], down, [_asset(1)]]
+    immich["results"] = [[_asset(1)], down] + [[_asset(1)]] * 3   # each window offers only it
     datasources.get_photo()
     with caplog.at_level("WARNING", logger="inkplate"):
         assert client.post("/api/cycle", json={"what": "photo"}).status_code == 502

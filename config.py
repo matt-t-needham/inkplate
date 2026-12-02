@@ -79,9 +79,12 @@ CALENDAR_STALE_S = 6 * 3600
 # it unset the photo slot is off. Secrets come from bix-infra/.env.
 IMMICH_URL = os.environ.get("IMMICH_URL", "http://immich-server:2283/api").rstrip("/")
 IMMICH_FRAME_API_KEY = os.environ.get("IMMICH_FRAME_API_KEY", "")
-# The day's photo is chosen from photos taken in this many months, falling
-# back to any older photo when the window has none.
-PHOTO_WINDOW_MONTHS = 18
+# The first photo (the one that hangs alone) is recent: taken in the last
+# this many days. The second (two-photos mode) is older: taken between these
+# many calendar months ago (newest, oldest). An empty window falls back to
+# wider ones (DECISIONS §40).
+PHOTO_RECENT_DAYS = 14
+PHOTO_OLDER_MONTHS = (2, 18)
 # After a failed pick, the next render waits this long before asking again
 # (the last good pick, or no photo, is shown meanwhile).
 PHOTO_RETRY_S = 3600
