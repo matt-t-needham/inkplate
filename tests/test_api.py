@@ -438,3 +438,64 @@ def test_review_page_served_with_relative_urls(client):
         r = client.get(path)
         assert r.status_code == 200
         assert "'/api" not in r.text and '"/api' not in r.text
+
+
+# ── Next photo (DECISIONS §39) ────────────────────────────────────────────────
+# The fake Immich of the datasources tests: `results` popped per search.
+from test_datasources import _asset, immich, no_network  # noqa: E402,F401
+
+
+def test_next_photo_never_repeats_the_shown_one_and_holds_for_the_day(client, immich):
+    """One-photo mode re-picks one, never the photo up now, even when the
+    search offers it first; the pick is stored, so a render later the same
+    day shows it without asking Immich. Two-photos mode re-picks both,
+    neither one shown before."""
+    import datasources
+    immich["results"] = [[_asset(1), _asset(2)], [_asset(1), _asset(3)]]
+    assert datasources.get_photo()["id"] == "asset-1"
+    r = client.post("/api/cycle", json={"what": "photo"})
+    assert r.status_code == 200, r.text
+    assert datasources.get_photo()["id"] == "asset-3"
+    assert len(immich["bodies"]) == 2                     # held: no third search
+    assert any("cycled photo (asset-3)" in e["message"] for e in state.read_events())
+
+    client.post("/api/config", json={"line_pictures": "two_photos"})
+    immich["results"] = [[_asset(4)], [_asset(3), _asset(4), _asset(5), _asset(6)]]
+    assert [p["id"] for p in datasources.get_photos(2)] == ["asset-3", "asset-4"]
+    assert client.post("/api/cycle", json={"what": "photo"}).status_code == 200
+    assert [p["id"] for p in datasources.get_photos(2)] == ["asset-5", "asset-6"]
+
+
+def test_next_photo_failure_keeps_the_photo_and_returns_an_error(client, immich, caplog, monkeypatch):
+    """Immich down, or too few new photos: an error status, a warning and a
+    pane event, and the photo up stays up. No key: 409."""
+    import datasources
+
+    def down():
+        raise ConnectionError("immich unreachable")
+    immich["results"] = [[_asset(1)], down, [_asset(1)]]
+    datasources.get_photo()
+    with caplog.at_level("WARNING", logger="inkplate"):
+        assert client.post("/api/cycle", json={"what": "photo"}).status_code == 502
+        r = client.post("/api/cycle", json={"what": "photo"})   # only the shown one left
+    assert r.status_code == 502 and "new photo" in r.json()["detail"]
+    assert len([x for x in caplog.records if "next photo failed" in x.getMessage()]) == 2
+    assert datasources.get_photo()["id"] == "asset-1"
+    assert len([e for e in state.read_events() if e["kind"] == "error"]) == 2
+    monkeypatch.setattr(config, "IMMICH_FRAME_API_KEY", "")
+    assert client.post("/api/cycle", json={"what": "photo"}).status_code == 409
+
+
+def test_line_pictures_is_validated_and_a_change_re_renders(client):
+    """Unknown values: 400 from the pane, the default from disk. A change
+    re-renders at the next request, as a screen change does."""
+    import renderer
+    assert client.post("/api/config", json={"line_pictures": "three_photos"}).status_code == 400
+    client.get("/api/display/meta")
+    assert renderer.meta()["line_pictures"] == "print_photo"
+    assert client.post("/api/config", json={"line_pictures": "two_photos"}).json()[
+        "line_pictures"] == "two_photos"
+    client.get("/api/display/meta")
+    assert renderer.meta()["line_pictures"] == "two_photos"
+    (config.DATA_DIR / "config.json").write_text('{"line_pictures": "collage"}')
+    assert state.load_config()["line_pictures"] == "print_photo"

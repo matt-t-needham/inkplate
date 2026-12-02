@@ -541,7 +541,7 @@ def _page(screen: str, animal: dict | None, cfg: dict, size: tuple[int, int]):
     if screen == "daily":
         today = date.today()
         img, art = _daily(width, height, animal, planner_source.get_planner(today), today,
-                          _daily_photo(width, height))
+                          *_line_pictures(width, height, cfg))
         if panel_layout({"screen": screen}, size) is None:
             return img, art, None, None
         box, mode = art_box(width, height, DAILY_LAYOUT, False)
@@ -1741,23 +1741,29 @@ def daily(width: int, height: int) -> Image.Image:
     cfg = state.load_config()
     today = date.today()
     return _daily(width, height, _animal(cfg), planner_source.get_planner(today), today,
-                  _daily_photo(width, height))[0]
+                  *_line_pictures(width, height, cfg))[0]
 
 
-def _daily_photo(width: int, height: int) -> dict | None:
-    """The day's Immich photo, for the portrait daily view only (landscape
-    has no room for it, so it doesn't ask)."""
-    return datasources.get_photo() if height > width else None
+def _line_pictures(width: int, height: int, cfg: dict) -> tuple[list[dict], bool]:
+    """The day's Immich photos and whether they replace the print (config
+    `line_pictures`, DECISIONS §39), for the portrait daily view only:
+    landscape has no room for a photo, so it doesn't ask."""
+    if height <= width:
+        return [], False
+    two = cfg.get("line_pictures") == "two_photos"
+    return datasources.get_photos(2 if two else 1), two
 
 
 def _daily(width: int, height: int, animal: dict | None, planner: dict, today: date,
-           photo: dict | None = None):
+           photos: list[dict] | None = None, two_photos: bool = False):
     """The daily view drawn from its data: (image, the Art drawn or None).
     In portrait the Art is the rectangle around the polaroids, with no
     placement or geometry: the print is shown whole and can't be moved.
-    `photo` (datasources.get_photo) hangs beside the print in portrait only."""
+    `photos` (datasources.get_photos) hang on the line in portrait only:
+    the first beside the print, or with `two_photos` the first two in
+    place of it (DECISIONS §39)."""
     if height > width:
-        return _daily_portrait(width, height, animal, planner, today, photo)
+        return _daily_portrait(width, height, animal, planner, today, photos or [], two_photos)
     img = Image.new("RGB", (width, height), WHITE)
     X, Y = _scalers(width, height, LANDSCAPE)
     box = _daily_art_box(width, height)
@@ -1819,26 +1825,30 @@ def _stale_marker(d: ImageDraw.ImageDraw, x: int, top: int, text: str, X, Y) -> 
 
 
 def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
-                    today: date, photo: dict | None = None):
+                    today: date, photos: list[dict], two_photos: bool = False):
     """Portrait daily view (DECISIONS §38): a washing line across the top,
     with the print and the day's photo pegged on as polaroids and the
     todos hanging from it as a chain of cards, and under it the week in
     two columns, Mon-Thu and Fri-Sun. The line is drawn as large as the
     week allows (_choose_line). Either polaroid hangs alone when the other
-    is missing."""
+    is missing. With `two_photos` two photos hang in the print's and the
+    photo's places (DECISIONS §39); the print comes back only when there
+    is no photo at all, so the line is never bare."""
     img = Image.new("RGB", (width, height), WHITE)
     X, Y = _scalers(width, height, PORTRAIT)
     events, todos = planner.get("events") or [], planner.get("todos") or {}
     week = _week(today)
     days = [[e for e in events if e.get("date") == dy.isoformat()] for dy in week]
     cards = []
-    plate = _polaroid_photo(animal)
-    if plate is not None:
-        cards.append(_Card("print", _windowed(plate, "print"), _print_foot(animal)))
-    snap = _immich_photo(photo)
-    if snap is not None:
-        cards.append(_Card("photo", _windowed(snap, "photo"),
-                           (photo.get("place"), _taken_text(photo.get("taken")))))
+    for photo in photos[:2 if two_photos else 1]:
+        snap = _immich_photo(photo)
+        if snap is not None:
+            cards.append(_Card("photo", _windowed(snap, "photo"),
+                               (photo.get("place"), _taken_text(photo.get("taken")))))
+    if not (two_photos and cards):
+        plate = _polaroid_photo(animal)
+        if plate is not None:
+            cards.insert(0, _Card("print", _windowed(plate, "print"), _print_foot(animal)))
     notes = bool(planner.get("stale") or _example_label(planner))
     gap = WEEK_GAP + (STALE_ROW_H + 14 if notes else 0)
     line = _choose_line(days, cards, _todo_cards(todos), gap)
@@ -1910,21 +1920,24 @@ def _polaroid_dims(w: float, aspect: float) -> tuple[int, int, int, int]:
 
 def _line_layout(s: float, cards: list[_Card], items: list) -> _Line:
     """The line at scale `s`: the polaroids (print then photo, either may be
-    missing) from the left, each pegged by its top; with both, the photo
-    drops lower on its own string as s grows. Right of them the todo cards
+    missing, or two photos) from the left, each pegged by its top; with two,
+    the second drops lower on its own string as s grows. Two cards take the
+    print's and the photo's slots (width, tilt) in order; one alone keeps
+    its own kind's. Right of them the todo cards
     (`items`, _todo_cards) hang in a chain from a peg, each card from the
     one above: two chains side by side when there is room for two (the
     line at about its smallest), else one."""
     line = _Line(s, [], [], 0, 0)
     hung, x = [], LINE_X
     grow = (s - LINE_S[0]) / (LINE_S[1] - LINE_S[0])
-    for c in cards:
-        w = round((LINE_PRINT_W if c.kind == "print" else LINE_PHOTO_W) * s)
+    for i, c in enumerate(cards):
+        slot = i if len(cards) == 2 else int(c.kind == "photo")
+        w = round((LINE_PRINT_W, LINE_PHOTO_W)[slot] * s)
         pad, _, ih, foot = _polaroid_dims(w, c.photo.width / c.photo.height)
         cx = x + w / 2
         drop = LINE_DROP * hung[0].h * max(0.0, min(1.0, grow)) if hung else 0.0
         hung.append(_Hung(c, w, pad + ih + foot, cx, line.y(cx) - LINE_HANG * s + drop,
-                          LINE_TILTS[c.kind == "photo"], (cx, line.y(cx)), drop))
+                          LINE_TILTS[slot], (cx, line.y(cx)), drop))
         x += w + round(LINE_CARD_GAP * s)
     right = hung[-1].cx + hung[-1].w / 2 + 20 if hung else LINE_X
     room = LINE_RIGHT - right
@@ -2317,7 +2330,7 @@ def _polaroid_photo(animal: dict | None) -> Image.Image | None:
 
 
 def _immich_photo(photo: dict | None) -> Image.Image | None:
-    """The day's photo (datasources.get_photo) as stored, already upright.
+    """One of the day's photos (datasources.get_photos) as stored, already upright.
     None for no photo, and None with a warning if its file can't be read."""
     if not photo:
         return None

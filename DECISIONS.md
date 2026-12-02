@@ -189,6 +189,50 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 39. Two photos on the line, and a Next photo button (2026-12-02)
+Matt asked for a "next photos" button like the animal one, with the option
+of two photos on the line instead of one animal and one photo, and for the
+pane to be called Inkplate.
+
+- **Line pictures** (config `line_pictures`: `print_photo`, the default,
+  or `two_photos`; anything else loads as the default, and the pane's API
+  rejects it). The pane shows the choice under the screen switcher while
+  Daily is the screen, with a hint that it is portrait only. With two
+  photos the portrait daily line hangs two different Immich photos, each
+  with its place/date foot, in the print's and the photo's slots (width
+  and tilt by position, so the line keeps its geometry and the second
+  still drops on its own string). Landscape daily and the dashboard keep
+  the print: they have no photo slot.
+- **A missing second photo** (no key, Immich down, too few usable photos)
+  leaves the first hanging alone, warned once per attempt as §32 does. With
+  no photo at all the print comes back, so the line is never bare: a
+  judgement call, since an empty line looks broken rather than chosen.
+- **The store** keeps §32's shape and adds to it: `photo.json` is
+  `{"pick", "second", "tried"}`. `pick` is unchanged, so the existing cache
+  loads after deploy, and an older build can still read a newer file. A
+  second photo asked for later the same day (the pane switched modes) is
+  added to the day's first, never the same asset. Previews of both picks
+  are never pruned. Every pick goes through the same search, junk filter,
+  18-month window and preview retries.
+- **Next photo / Next photos** (`POST /api/cycle {"what": "photo"}`)
+  re-picks the photo, or both photos in two-photos mode, from one search
+  that excludes every photo stored now, so it never returns one already
+  up. The picks are stored as the day's, so they hold all day and survive
+  restarts, and a `config` event names them. On any failure (no key: 409;
+  Immich down, or not enough new photos: 502) nothing changes, a WARNING
+  goes to the log and an `error` event to the pane, and the pane shows the
+  message beside the button. Immich is the part most likely to be down, so
+  it is an inline message, not the animal button's dialog. In one-photo
+  mode a stored second photo is kept, for a later switch to two photos.
+- **Re-render on change.** The render meta records `line_pictures`, so the
+  preview re-renders when it changes, as it does for the screen and the
+  bingo card. The content hash still decides the version: switching modes
+  on the dashboard redraws nothing on the panel.
+- **The name.** The pane's title and heading say "Inkplate" (the heading in
+  the suite style, weight 300 with the peach dot); the review page is
+  "Review prints · Inkplate". The directory, service, compose name and
+  package keep `inkplate_dash`: only what Matt reads changed.
+
 ## 38. The portrait daily screen: a washing line (2026-12-02)
 Matt chose "Washing line, arrangement 2" from the mockups: a whimsical
 look, and the calendar gets the room. It replaces §30's and §32's

@@ -183,11 +183,11 @@ def test_line_grows_into_the_height_the_week_leaves_and_no_further(monkeypatch, 
     lines = _chosen(monkeypatch)
     lo, hi = screens.LINE_S
     for per_day, want in (([1] * 7, hi), ([12] * 7, lo)):
-        screens._daily(1200, 1600, animal, {"events": _events(per_day), "todos": {}}, WEDNESDAY, photo)
+        screens._daily(1200, 1600, animal, {"events": _events(per_day), "todos": {}}, WEDNESDAY, [photo])
         assert lines[-1][0].s == want, per_day
     texts = _texts(monkeypatch)
     week = [4] * 7
-    screens._daily(1200, 1600, animal, {"events": _events(week), "todos": {}}, WEDNESDAY, photo)
+    screens._daily(1200, 1600, animal, {"events": _events(week), "todos": {}}, WEDNESDAY, [photo])
     line, (days, cards, items, gap) = lines[-1]
     assert lo < line.s < hi
     assert not [t for t in texts if t.endswith(" more")]               # all shown
@@ -258,8 +258,8 @@ def test_only_days_before_today_are_greyed_by_a_checker(monkeypatch):
 
 
 def test_the_line_never_draws_over_the_week_or_the_notes(monkeypatch, tmp_path):
-    """Whatever the print's and the photo's shapes, one card or two, the
-    line and everything on it (corners, shadows, strings, pegs) lands
+    """Whatever the print's and the photo's shapes, one card or two (or
+    two photos, DECISIONS §39), the line and everything on it (corners, shadows, strings, pegs) lands
     above the week and clear of the offline marker under it: the page
     drawn with the line differs from it drawn without only on paper,
     above the line's bottom."""
@@ -280,13 +280,15 @@ def test_the_line_never_draws_over_the_week_or_the_notes(monkeypatch, tmp_path):
         for plate, path in plates.items():
             animal = {"path": path, "common_name": "fox", "native": "the Northern Hemisphere",
                       "year": "1864"}
-            for shot, photo in photos.items():
+            shots = [(k, [p] if p else [], False) for k, p in photos.items()]
+            shots.append(("two photos", [photos["tall"], photos["wide"]], True))
+            for shot, shown, two in shots:
                 case = (per_day[0], plate, shot)
                 monkeypatch.setattr(screens, "_draw_line", real)
-                img, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, photo)
+                img, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, shown, two)
                 line = lines[-1][0]
                 monkeypatch.setattr(screens, "_draw_line", lambda *a: None)
-                bare, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, photo)
+                bare, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, shown, two)
                 drawn = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
                 page_ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
                 assert ImageChops.multiply(drawn, page_ink).getbbox() is None, case
@@ -298,13 +300,13 @@ def test_no_photo_hangs_the_print_alone_and_no_print_hangs_the_photo_alone(tmp_p
     no print the photo still hangs, alone; with neither, nothing hangs."""
     animal, photo = _pictures(tmp_path)
     planner = {"events": [], "todos": {}}
-    alone, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, None)
+    alone, _ = screens._daily(1200, 1600, animal, planner, WEDNESDAY, [])
     gone = {**photo, "path": str(tmp_path / "gone.jpg")}
-    assert screens._daily(1200, 1600, animal, planner, WEDNESDAY, gone)[0].tobytes() == alone.tobytes()
-    img, art = screens._daily(1200, 1600, None, planner, WEDNESDAY, photo)
+    assert screens._daily(1200, 1600, animal, planner, WEDNESDAY, [gone])[0].tobytes() == alone.tobytes()
+    img, art = screens._daily(1200, 1600, None, planner, WEDNESDAY, [photo])
     assert any(g > r + 30 for _, (r, g, b) in img.crop(art.rect).getcolors(1 << 20))
     missing = {**animal, "path": str(tmp_path / "gone.jpg")}
-    assert screens._daily(1200, 1600, missing, planner, WEDNESDAY, None)[1] is None
+    assert screens._daily(1200, 1600, missing, planner, WEDNESDAY, [])[1] is None
 
 
 def test_long_place_shrinks_to_the_smallest_size_then_drops_its_region():
@@ -315,3 +317,29 @@ def test_long_place_shrinks_to_the_smallest_size_then_drops_its_region():
     w = d.textlength(place, font=screens._hand(small, screens.POLAROID_HAND_W[0]))
     assert screens._fit_place(d, place, w, (big, small)) == (place, small)
     assert screens._fit_place(d, place, w - 1, (big, small)) == ("Brooklyn Bridge", big)
+
+
+def test_two_photos_replace_the_print_on_the_portrait_line_only(data_dir, fake_data, monkeypatch, tmp_path):
+    """With line_pictures two_photos (DECISIONS §39) the portrait line hangs
+    two photo cards and no print, asking Immich for two; with no photo at
+    all the print hangs, so the line is never bare. Landscape never asks
+    for photos and still draws the print."""
+    import datasources
+    import state
+    _figure_plate().save(fake_data["animal"]["path"])
+    _, photo = _pictures(tmp_path)
+    asked, have = [], [photo, {**photo, "id": "b"}]
+    monkeypatch.setattr(datasources, "get_photos", lambda n=1, day=None: asked.append(n) or have[:n])
+    drawn, real_art = [], screens._draw_art
+    monkeypatch.setattr(screens, "_draw_art", lambda *a, **k: drawn.append(a[1]) or real_art(*a, **k))
+    lines = _chosen(monkeypatch)
+    state.update_config(line_pictures="two_photos")
+    screens.daily(1200, 1600)
+    assert asked == [2]
+    assert [h.card.kind for h in lines[-1][0].polaroids] == ["photo", "photo"]
+    have.clear()
+    screens.daily(1200, 1600)
+    assert [h.card.kind for h in lines[-1][0].polaroids] == ["print"]
+    asked.clear()
+    screens.daily(1600, 1200)
+    assert asked == [] and [a["common_name"] for a in drawn] == ["fox"]
