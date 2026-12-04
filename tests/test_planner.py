@@ -34,12 +34,16 @@ def _next_square(card: str, text: str = "Square 3") -> dict:
             "text": text}
 
 
+def _todo(text: str) -> dict:
+    return {"kind": "todo", "id": text, "text": text}
+
+
 def _export(**over) -> dict:
-    return {"schema_version": 5, "generated_at": GENERATED.isoformat(), "cards": CARDS,
-            "next_up": {"matt": {"kind": "todo", "id": "t1", "text": "Sort the shed"},
-                        "kass": None,
-                        "together": {"kind": "todo", "id": "t2", "text": "Book a table"},
-                        "jeremy": _next_square("c5", "Learn three chords"), "krista": None},
+    return {"schema_version": 6, "generated_at": GENERATED.isoformat(), "cards": CARDS,
+            "open": {"matt": [_todo("Sort the shed"), _todo("Oil the hinge")],
+                     "kass": [],
+                     "together": [_todo("Book a table")],
+                     "jeremy": [_next_square("c5", "Learn three chords")], "krista": []},
             "completed": [], "calendar": None} | over
 
 
@@ -79,42 +83,47 @@ def los_angeles():
 
 
 def test_export_maps_to_the_daily_screen_with_local_done_dates(export, los_angeles):
-    """Next-up items in M, K, MK, J, KR order (a null owner skipped; a
-    card's square is Jeremy's, by its text alone); a done_at after UTC
-    midnight but before LA midnight is still the LA day before."""
+    """Each owner's open items with their rank in its list; a done_at after
+    UTC midnight but before LA midnight is still the LA day before, and
+    keeps its time to the second for ordering."""
     export(completed=[
         {"kind": "todo", "id": "t9", "owner": "together", "text": "Late one",
          "done_at": "2026-11-24T07:59:59.000000Z"},          # 23:59:59 on the 23rd, LA
-        {"kind": "square", "id": "c-3_x:0:0", "owner": "krista", "card": "c-3_x",
-         "card_name": "Trips",
-         "text": "Square 0", "row": 0, "col": 0,
-         "done_at": "2026-11-24T08:00:00.000000Z"}])                   # 00:00 on the 24th
+        _square_done("c1", "kass") | {"done_at": "2026-11-24T08:00:00.000000Z"}])   # 00:00 on the 24th
     p = planner_source.get_planner(date(2026, 11, 23), now=GENERATED)
-    assert p["todos"]["open"] == [{"owner": "m", "title": "Sort the shed"},
-                                  {"owner": "mk", "title": "Book a table"},
-                                  {"owner": "j", "title": "Learn three chords"}]
-    assert [(t["owner"], t["date"]) for t in p["todos"]["done"]] == [
-        ("mk", "2026-11-23"), ("kr", "2026-11-24")]
+    assert p["todos"]["open"] == [{"owner": "m", "title": "Sort the shed", "rank": 0},
+                                  {"owner": "m", "title": "Oil the hinge", "rank": 1},
+                                  {"owner": "mk", "title": "Book a table", "rank": 0}]
+    assert [(t["owner"], t["date"], datetime.fromisoformat(t["done_at"]))
+            for t in p["todos"]["done"]] == [
+        ("mk", "2026-11-23", datetime(2026, 11, 24, 7, 59, 59, tzinfo=timezone.utc)),
+        ("k", "2026-11-24", datetime(2026, 11, 24, 8, tzinfo=timezone.utc))]
     assert (p["example"], p["example_events"], p["stale"]) == (False, True, None)
 
 
-def test_jeremys_square_as_next_up_is_a_j_row_on_the_daily_screen(export, monkeypatch):
-    """J owns no todos, but his card's square counts as one: the list draws
-    it with his tag at full strength (the example events have no J)."""
+def test_jeremy_and_krista_are_never_on_the_daily_screen(export, monkeypatch):
+    """Their cards' squares count as todos on the planner, open and done,
+    but the daily screen shows M, K and MK only (DECISIONS §41), in either
+    orientation, even when theirs are all there is."""
     import screens
-    export()
+    export(open={"matt": [], "kass": [], "together": [],
+                 "jeremy": [_next_square("c5", "Learn three chords")],
+                 "krista": [_next_square("c-3_x") | {"card_name": "Trips"}]},
+           completed=[_square_done("c-3_x", "krista"), _square_done("c5", "jeremy")])
     tags = []
     real = screens._owner_tag
 
     def spy(d, x, y, w, h, owner, font, outline=3, faded=False):
-        tags.append((owner, faded))
+        tags.append(owner)
         real(d, x, y, w, h, owner, font, outline, faded)
     monkeypatch.setattr(screens, "_owner_tag", spy)
     today = date(2026, 11, 23)
+    planner = planner_source.get_planner(today, now=GENERATED)
+    assert planner["example"] is False
     for size in ((1200, 1600), (1600, 1200)):
         tags.clear()
-        screens._daily(*size, None, planner_source.get_planner(today, now=GENERATED), today)
-        assert ("j", False) in tags, size
+        screens._daily(*size, None, planner, today)
+        assert not {"j", "kr"} & set(tags), size
 
 
 def test_offline_marker_from_exactly_twice_the_cadence(export, los_angeles):
@@ -176,7 +185,7 @@ def test_a_stale_export_marker_wins_over_the_calendars(export, los_angeles):
 def test_unusable_export_falls_back_to_the_labelled_stub_and_escalates(export, caplog):
     caplog.set_level(logging.WARNING, logger="inkplate.planner")
     today = date(2026, 11, 23)
-    export(schema_version=3)
+    export(schema_version=5)
     levels = []
     for _ in range(3):
         p = planner_source.get_planner(today)
@@ -228,8 +237,8 @@ def _square_done(card: str, owner: str) -> dict:
 
 @pytest.mark.parametrize("bad", ["count", "empty_done", "duplicate_id", "bad_id", "no_name",
                                  "no_as_todos", "square_unknown_card",
-                                 "square_other_owners_card", "next_square_unknown_card",
-                                 "next_todo_for_jeremy", "next_up_missing_owner"])
+                                 "square_other_owners_card", "open_square_unknown_card",
+                                 "open_todo_for_jeremy", "open_missing_owner", "open_eleven"])
 def test_a_malformed_export_falls_back_to_the_stub(export, bad):
     """Any of these makes the whole export unusable, not just that card."""
     cards = [dict(c) for c in CARDS]
@@ -247,15 +256,17 @@ def test_a_malformed_export_falls_back_to_the_stub(export, bad):
         cards[1]["name"] = "  "
     elif bad == "no_as_todos":
         del cards[1]["as_todos"]
-    elif bad.startswith("next"):
-        next_up = dict(_export()["next_up"])
-        if bad == "next_square_unknown_card":
-            next_up["jeremy"] = _next_square("c9")
-        elif bad == "next_todo_for_jeremy":
-            next_up["jeremy"] = {"kind": "todo", "id": "t3", "text": "Not his"}
+    elif bad.startswith("open"):
+        items = dict(_export()["open"])
+        if bad == "open_square_unknown_card":
+            items["jeremy"] = [_next_square("c9")]
+        elif bad == "open_todo_for_jeremy":
+            items["jeremy"] = [_todo("Not his")]
+        elif bad == "open_eleven":
+            items["matt"] = [_todo(f"t{i}") for i in range(planner_source.OPEN_MAX + 1)]
         else:
-            del next_up["krista"]
-        over["next_up"] = next_up
+            del items["krista"]
+        over["open"] = items
     elif bad == "square_unknown_card":
         over["completed"] = [_square_done("c9", "kass")]
     else:

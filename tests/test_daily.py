@@ -11,15 +11,36 @@ def test_week_runs_monday_to_sunday_and_turns_over_on_monday():
     assert screens._week(monday)[0] == monday
 
 
-def test_list_takes_six_open_interleaved_by_owner_then_three_newest_done():
-    open_ = [{"owner": o, "title": f"{o}{i}"} for o in ("kr", "j", "mk", "k", "m")
-             for i in range(5)]
-    done = [{"owner": "m", "title": f"d{i}", "date": f"2026-11-{10 + i:02d}"} for i in range(5)]
-    rows = screens._todo_rows({"open": open_, "done": done})
+def _open(**counts):
+    """counts[owner] open items each, ranked; listed rank-last first, so
+    the order shown comes from the ranks, not the list."""
+    return [{"owner": o, "title": f"{o}{r}", "rank": r}
+            for o, n in counts.items() for r in reversed(range(n))]
+
+
+def test_open_rows_go_round_robin_by_rank_and_an_owner_who_runs_out_is_skipped():
+    """K has one, so the first six are M's and MK's thirds after the
+    seconds, not five; past six the round-robin carries on."""
+    rows = screens._todo_rows({"open": _open(mk=4, k=1, m=3)})
+    assert [t["title"] for t, _ in rows] == ["m0", "k0", "mk0", "m1", "mk1", "m2", "mk2", "mk3"]
+
+
+def test_done_shows_only_when_nothing_is_open_latest_first():
+    """One open item hides every done one. With none open, done items come
+    latest first by when they were done, to the second, across offsets."""
+    done = [{"owner": "m", "title": "morning", "done_at": "2026-11-17T09:00:00+00:00",
+             "date": "2026-11-17"},
+            {"owner": "k", "title": "evening", "done_at": "2026-11-17T12:00:00-08:00",
+             "date": "2026-11-17"},
+            {"owner": "mk", "title": "noon", "done_at": "2026-11-17T13:00:00+01:00",
+             "date": "2026-11-17"},
+            {"owner": "m", "title": "before", "done_at": "2026-11-16T23:00:00+00:00",
+             "date": "2026-11-16"}]
+    assert screens._todo_rows({"open": _open(k=1), "done": done}) == [
+        ({"owner": "k", "title": "k0", "rank": 0}, False)]
+    rows = screens._todo_rows({"open": [], "done": done})
     assert [(t["title"], d) for t, d in rows] == [
-        ("m0", False), ("k0", False), ("mk0", False), ("j0", False), ("kr0", False),
-        ("m1", False),
-        ("d4", True), ("d3", True), ("d2", True)]
+        ("evening", True), ("noon", True), ("morning", True), ("before", True)]
 
 
 def test_daily_and_dashboard_placements_are_independent(data_dir, fake_data):
@@ -217,18 +238,56 @@ def test_a_day_that_does_not_fit_ends_with_how_many_it_hides(monkeypatch):
         raise AssertionError("no day overflowed")
 
 
-def test_at_most_four_todo_cards_the_last_counting_the_rest(monkeypatch):
-    texts = _texts(monkeypatch)
-    four = [{"owner": o, "title": f"Todo {o}"} for o in ("m", "k", "mk", "j")]
-    screens._daily(1200, 1600, None, {"events": [], "todos": {"open": four}}, WEDNESDAY)
-    assert [t for t in texts if t.startswith("Todo ")] == [f"Todo {o}" for o in ("m", "k", "mk", "j")]
-    assert not [t for t in texts if t.endswith(" more")]
-    texts.clear()
-    done = [{"owner": "m", "title": "Done one", "date": "2026-11-17"}]
-    five = four + [{"owner": "kr", "title": "Todo kr"}]
-    screens._daily(1200, 1600, None, {"events": [], "todos": {"open": five, "done": done}}, WEDNESDAY)
-    assert [t for t in texts if t.startswith(("Todo ", "Done "))] == ["Todo m", "Todo k", "Todo mk"]
-    assert "+3 more" in texts                                            # kr, j and the done one
+def _cards(lines):
+    """The chains' cards on the line last chosen."""
+    return [item for _, col in lines[-1][0].chains for item, _ in col]
+
+
+def test_a_quiet_week_hangs_more_than_six_todos_and_keeps_the_week_whole(monkeypatch, tmp_path):
+    """Spare height goes to the chain: past the preferred six, still above
+    where the week starts at its natural height, with both pictures."""
+    animal, photo = _pictures(tmp_path)
+    lines = _chosen(monkeypatch)
+    planner = {"events": _events([1] * 7), "todos": {"open": _open(m=4, k=4, mk=4)}}
+    screens._daily(1200, 1600, animal, planner, WEDNESDAY, [photo])
+    line, (days, _, _, gap) = lines[-1]
+    cards = _cards(lines)
+    assert len(cards) > screens.TODO_PREFERRED
+    assert len(line.polaroids) == 2
+    assert line.bottom + gap <= screens.WEEK_BOTTOM - screens._natural_week(days)
+    assert cards[-1] == f"+{12 - len(cards) + 1} more"
+
+
+def test_a_packed_week_drops_a_polaroid_but_never_a_preferred_todo(monkeypatch, tmp_path):
+    """When the preferred six don't fit beside both pictures even at the
+    smallest line, the recent photo hangs alone and the six still show
+    (in three chains). Todos beat the week too: a week too full for even
+    that still gets six cards, and gives up rows instead, ending by
+    WEEK_BOTTOM."""
+    animal, photo = _pictures(tmp_path)
+    lines = _chosen(monkeypatch)
+    blocks, real = [], screens._plan_week
+    monkeypatch.setattr(screens, "_plan_week", lambda days, h: blocks.append((h, real(days, h))) or blocks[-1][1])
+    todos = {"open": _open(m=4, k=4, mk=4)}
+    for per_day in range(1, 13):
+        screens._daily(1200, 1600, animal, {"events": _events([per_day] * 7), "todos": todos},
+                       WEDNESDAY, [photo])
+        if len(lines[-1][0].polaroids) == 1:
+            break
+    line, (days, cards, rows, gap) = lines[-1]
+    assert [h.card.kind for h in line.polaroids] == ["photo"]
+    assert len(_cards(lines)) >= screens.TODO_PREFERRED
+    both = screens._line_layout(screens.LINE_S[0], cards, screens._todo_cards(rows, screens.TODO_PREFERRED + 1))
+    assert both.bottom + gap > screens.WEEK_BOTTOM - screens._natural_week(days)
+    blocks.clear()
+    screens._daily(1200, 1600, animal, {"events": _events([12] * 7), "todos": todos},
+                   WEDNESDAY, [photo])
+    assert len(lines[-1][0].polaroids) == 1
+    shown = _cards(lines)
+    assert len(shown) > screens.TODO_PREFERRED                    # all six todos ...
+    assert shown[-1] == f"+{12 - len(shown) + 1} more"              # ... then "+N more"
+    for h, col in blocks:
+        assert col[-1].y + col[-1].h <= h          # the week ends by WEEK_BOTTOM
 
 
 def test_print_foot_says_name_then_where_and_when_without_placeholders():
@@ -271,10 +330,13 @@ def test_the_line_never_draws_over_the_week_or_the_notes(monkeypatch, tmp_path):
                        "place": "Brooklyn Bridge, New York, United States", "taken": "2026-08-19"},
               "wide": {"id": "b", "path": _sheet(tmp_path, "p-wide", (2560, 1440), (0, 0, 2560, 1440), (90, 120, 60)),
                        "place": None, "taken": "2026-08-19"}}
-    todos = {"open": [{"owner": o, "title": "Something to do that wraps"} for o in ("m", "k", "mk", "j", "kr")]}
+    todos = {"open": [{"owner": o, "title": "Something to do that wraps", "rank": r}
+                      for o in ("m", "k", "mk") for r in range(4)]}
     real = screens._draw_line
     lines = _chosen(monkeypatch)
-    for per_day in ([1] * 7, [12] * 7):        # the largest line and the smallest
+    # The largest line; one where the chains fill beside both pictures; the
+    # smallest, with one picture and three chains.
+    for per_day in ([1] * 7, [3] * 7, [12] * 7):
         planner = {"events": _events(per_day), "todos": todos, "stale": "Calendar offline",
                    "example_events": True}
         for plate, path in plates.items():

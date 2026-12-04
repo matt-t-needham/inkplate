@@ -1414,7 +1414,10 @@ def _snow_report(d, x, bottom, snow, X, Y, halo, name: str = "", align: str = "l
 # squares can count as todos for any owner (§33, §36).
 DAILY_OWNERS = {"m": (BLUE, "M"), "k": (RED, "K"), "mk": (YELLOW, "MK"),
                 "j": (GREEN, "J"), "kr": (BLACK, "KR")}
-DAILY_TODO_OWNERS = ("m", "k", "mk", "j", "kr")   # open rows, in list order
+# The daily screen's todos are M's, K's and MK's only, interleaved in this
+# order (DECISIONS §41); J and KR keep their tags for the bingo card.
+DAILY_TODO_OWNERS = ("m", "k", "mk")
+TODO_PREFERRED = 6         # todos the screen makes room for first: two each
 # Days before today and done todos are drawn in this ink: a light grey that
 # dithers to a fine black-on-paper stipple, so the text reads as faded but
 # its letterforms hold (DECISIONS §26).
@@ -1423,9 +1426,6 @@ DAILY_FADE = 0.15          # the art fades in over this share of its box
 DAILY_LANDSCAPE_ART_X = 1060
 DAILY_LIST_X = 620         # landscape: the todo list's left edge
 DAILY_MARGIN = 40
-DAILY_OPEN_PER_OWNER = 2   # open todos shown per owner, at most ...
-DAILY_OPEN_MAX = 6         # ... this many in all ...
-DAILY_DONE_MAX = 3         # ... then at most this many done, newest first
 DAILY_DAY_MAX_EVENTS = 4   # lines per day before it is squeezed to fit
 DAILY_EVENT_ROW_H = 36
 DAILY_TODO_ROW_H = 58
@@ -1469,8 +1469,9 @@ PEG = (20, 58, 26, 5)      # a peg's width, height, reach above the line, corner
 CHAIN_W, CHAIN_H = 306, 96 # a todo card, fixed size
 CHAIN_LINK = 26            # the string between two cards
 CHAIN_GAP = 16             # between two chains side by side
-CHAIN_MAX = 4              # cards shown; past it the last says "+N more"
 CHAIN_ONE_W = 330          # one chain: at most this wide
+CHAIN_COLS = 3             # chains side by side, at most ...
+CHAIN_MIN_W = 280          # ... while each card is still this wide: three fit beside one polaroid
 CHAIN_TEXT, CHAIN_DATE, CHAIN_PAD = 26, 22, 14
 CHAIN_SHADOW = 8
 # The week: fixed row sizes at every load; a day that doesn't fit gives up
@@ -1507,18 +1508,22 @@ def _week(today: date) -> list[date]:
 
 
 def _todo_rows(todos: dict) -> list[tuple[dict, bool]]:
-    """The list's rows as (item, done): up to DAILY_OPEN_PER_OWNER open
-    items per owner, interleaved M, K, MK, J, KR, at most DAILY_OPEN_MAX
-    of them, then the DAILY_DONE_MAX most recently done. The export has
-    one open item per owner, so all five show (the portrait chain then
-    shows the first few, _todo_cards)."""
-    by_owner = {o: [t for t in todos.get("open") or [] if t.get("owner") == o]
-                [:DAILY_OPEN_PER_OWNER] for o in DAILY_TODO_OWNERS}
-    open_rows = [by_owner[o][i] for i in range(DAILY_OPEN_PER_OWNER)
-                 for o in DAILY_TODO_OWNERS if i < len(by_owner[o])][:DAILY_OPEN_MAX]
-    done = sorted(todos.get("done") or [], key=lambda t: t.get("date") or "",
-                  reverse=True)[:DAILY_DONE_MAX]
-    return [(t, False) for t in open_rows] + [(t, True) for t in done]
+    """Every row the list could show, best first, as (item, done); the
+    screens take as many as fit (_draw_todos, _choose_line). While anything
+    is open only open items show, round-robin by rank: M's first, K's
+    first, MK's first, M's second, ..., an owner who has run out skipped,
+    so the first TODO_PREFERRED are two each when everyone has two, and
+    the others' thirds when someone has fewer. With nothing open the done
+    items show instead, the most recently completed first (DECISIONS §41).
+    Owners outside DAILY_TODO_OWNERS never show."""
+    by_owner = [sorted((t for t in todos.get("open") or [] if t.get("owner") == o),
+                       key=lambda t: t.get("rank", 0)) for o in DAILY_TODO_OWNERS]
+    open_rows = [ts[i] for i in range(max(map(len, by_owner))) for ts in by_owner if i < len(ts)]
+    if open_rows:
+        return [(t, False) for t in open_rows]
+    done = sorted((t for t in todos.get("done") or [] if t.get("owner") in DAILY_TODO_OWNERS),
+                  key=lambda t: datetime.fromisoformat(t["done_at"]), reverse=True)
+    return [(t, True) for t in done]
 
 
 def _spaced(d: ImageDraw.ImageDraw, x: int, y: int, text: str, font, spacing: int,
@@ -1830,7 +1835,7 @@ def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
     with the print and the day's photo pegged on as polaroids and the
     todos hanging from it as a chain of cards, and under it the week in
     two columns, Mon-Thu and Fri-Sun. The line is drawn as large as the
-    week allows (_choose_line). Either polaroid hangs alone when the other
+    week allows and the chain as long (_choose_line). Either polaroid hangs alone when the other
     is missing. With `two_photos` two photos hang in the print's and the
     photo's places (DECISIONS §39); the print comes back only when there
     is no photo at all, so the line is never bare."""
@@ -1851,7 +1856,7 @@ def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
             cards.insert(0, _Card("print", _windowed(plate, "print"), _print_foot(animal)))
     notes = bool(planner.get("stale") or _example_label(planner))
     gap = WEEK_GAP + (STALE_ROW_H + 14 if notes else 0)
-    line = _choose_line(days, cards, _todo_cards(todos), gap)
+    line = _choose_line(days, cards, _todo_rows(todos), gap)
     rect = _draw_line(img, line, X, Y)
 
     d = ImageDraw.Draw(img)
@@ -1897,8 +1902,8 @@ class _Hung(NamedTuple):
 
 class _Line(NamedTuple):
     """Everything on the line at scale `s`, layout px: the polaroids, the
-    todo chains as (centre x, [(item, card top)]) with the cards' width,
-    and the lowest point of it all, shadows included."""
+    todo chains as (centre x, [(item, card top)]) side by side with the
+    cards' width, and the lowest point of it all, shadows included."""
     s: float
     polaroids: list[_Hung]
     chains: list[tuple[float, list[tuple[object, float]]]]
@@ -1924,9 +1929,12 @@ def _line_layout(s: float, cards: list[_Card], items: list) -> _Line:
     the second drops lower on its own string as s grows. Two cards take the
     print's and the photo's slots (width, tilt) in order; one alone keeps
     its own kind's. Right of them the todo cards
-    (`items`, _todo_cards) hang in a chain from a peg, each card from the
-    one above: two chains side by side when there is room for two (the
-    line at about its smallest), else one."""
+    (`items`, _todo_cards) hang in chains from pegs, each card from the
+    one above: as many chains side by side as the room holds, up to
+    CHAIN_COLS with each card at least CHAIN_MIN_W wide (two beside two
+    polaroids at about the smallest line, three beside one), the cards
+    split evenly between them in reading order, down the first chain
+    then the next."""
     line = _Line(s, [], [], 0, 0)
     hung, x = [], LINE_X
     grow = (s - LINE_S[0]) / (LINE_S[1] - LINE_S[0])
@@ -1941,14 +1949,16 @@ def _line_layout(s: float, cards: list[_Card], items: list) -> _Line:
         x += w + round(LINE_CARD_GAP * s)
     right = hung[-1].cx + hung[-1].w / 2 + 20 if hung else LINE_X
     room = LINE_RIGHT - right
-    two = room >= 2 * CHAIN_W + CHAIN_GAP
-    cw = min(CHAIN_W, (room - CHAIN_GAP) / 2) if two else min(CHAIN_ONE_W, room)
+    fit = max(1, min(CHAIN_COLS, int((room + CHAIN_GAP) // (CHAIN_MIN_W + CHAIN_GAP))))
+    cw = min(CHAIN_W, (room - (fit - 1) * CHAIN_GAP) / fit) if fit > 1 else min(CHAIN_ONE_W, room)
     chains = []
-    cols = 2 if two and len(items) > 1 else 1
-    per = math.ceil(len(items) / cols)
-    for k in range(cols if items else 0):
-        if two:
-            cx = right + (room - 2 * cw - CHAIN_GAP) / 2 + k * (cw + CHAIN_GAP) + cw / 2
+    per = math.ceil(len(items) / fit)
+    for k in range(math.ceil(len(items) / per) if items else 0):
+        if fit > 1:
+            # One of `fit` chains centred as a block, even when fewer are
+            # needed, so a short chain hangs where a full one would.
+            cx = right + (room - fit * cw - (fit - 1) * CHAIN_GAP) / 2 \
+                + k * (cw + CHAIN_GAP) + cw / 2
         else:
             cx = right + room / 2
         y = line.y(cx) + (PEG[1] - PEG[2]) * s + CHAIN_LINK
@@ -1965,19 +1975,55 @@ def _line_layout(s: float, cards: list[_Card], items: list) -> _Line:
     return line._replace(polaroids=hung, chains=chains, chain_w=cw, bottom=max(bottoms))
 
 
-def _choose_line(days: list[list[dict]], cards: list[_Card], items: list, gap: float) -> _Line:
-    """The largest line, in steps of LINE_S_STEP within LINE_S, that still
-    leaves the week its natural height (_natural_week) above WEEK_BOTTOM,
-    `gap` under the line: a quiet week gets big pictures, a packed one the
-    smallest line and "+N more"."""
-    want = WEEK_BOTTOM - _natural_week(days)
-    best = _line_layout(LINE_S[0], cards, items)
-    for k in range(1, round((LINE_S[1] - LINE_S[0]) / LINE_S_STEP) + 1):
-        line = _line_layout(round(LINE_S[0] + k * LINE_S_STEP, 4), cards, items)
-        if line.bottom + gap > want:
+def _choose_line(days: list[list[dict]], cards: list[_Card], rows: list, gap: float) -> _Line:
+    """The line and its todo chains, all of it above where the week must
+    start to keep its natural height (_natural_week), `gap` under the line.
+    Todos first, then the pictures (DECISIONS §41): the largest s, in steps
+    of LINE_S_STEP within LINE_S, at which the first TODO_PREFERRED rows
+    (`rows`, _todo_rows; then a "+N more" card when there are more) still
+    fit; if they don't fit even at the smallest line, one polaroid hangs
+    instead of two (_lone_card), which leaves room for a third chain, at
+    the largest s that fits them then. Then the chains grow, a card at a
+    time in the rows' order, while they still fit: a quiet week gets big
+    pictures and a long chain. A week too packed for even that still gets
+    the preferred cards, at the smallest line with one polaroid; the week
+    starts below them and gives up rows (_plan_week)."""
+    limit = WEEK_BOTTOM - _natural_week(days) - gap
+    # The preferred todos all show; past them a "+N more" card is extra.
+    want = min(TODO_PREFERRED, len(rows)) + (len(rows) > TODO_PREFERRED)
+
+    def largest(pics: list[_Card]) -> _Line | None:
+        best = None
+        for k in range(round((LINE_S[1] - LINE_S[0]) / LINE_S_STEP) + 1):
+            line = _line_layout(round(LINE_S[0] + k * LINE_S_STEP, 4), pics, _todo_cards(rows, want))
+            if line.bottom > limit:
+                break
+            best = line
+        return best
+
+    options = [cards] + ([[_lone_card(cards)]] if len(cards) == 2 else [])
+    for pics in options:
+        best, n = largest(pics), want
+        if best is not None:
+            break
+    else:
+        # Todos beat the week too: the preferred cards hang anyway, and the
+        # week starts below them, its fullest days giving up rows to
+        # "+N more" (_plan_week).
+        best = _line_layout(LINE_S[0], pics, _todo_cards(rows, n))
+        limit = best.bottom
+    for more in range(n + 1, len(rows) + 1):
+        line = _line_layout(best.s, pics, _todo_cards(rows, more))
+        if line.bottom > limit:
             break
         best = line
     return best
+
+
+def _lone_card(cards: list[_Card]) -> _Card:
+    """The polaroid that hangs when there is room for only one: the day's
+    first photo, the recent one (DECISIONS §40), else the print."""
+    return next((c for c in cards if c.kind == "photo"), cards[0])
 
 
 def _windowed(img: Image.Image, kind: str) -> Image.Image:
@@ -2016,14 +2062,13 @@ def _print_foot(animal: dict) -> tuple[str | None, str | None]:
     return name, " - ".join(p for p in (native, year) if p) or None
 
 
-def _todo_cards(todos: dict) -> list:
-    """The chain's cards: the list's rows (_todo_rows) as (item, done), at
-    most CHAIN_MAX; past that the last card is "+N more", N the rows it
-    stands for."""
-    rows = _todo_rows(todos)
-    if len(rows) <= CHAIN_MAX:
+def _todo_cards(rows: list, n: int) -> list:
+    """`n` cards for the chains from the rows (_todo_rows): all of them if
+    there are no more than `n`, else the first n - 1 and "+N more", N the
+    rows it stands for."""
+    if len(rows) <= n:
         return rows
-    return rows[:CHAIN_MAX - 1] + [f"+{len(rows) - CHAIN_MAX + 1} more"]
+    return rows[:n - 1] + [f"+{len(rows) - n + 1} more"]
 
 
 def _draw_line(img: Image.Image, line: _Line, X, Y):
