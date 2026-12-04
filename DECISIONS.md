@@ -189,6 +189,58 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 41. The todo chain runs long; planner export v6 (2026-12-04)
+Matt's decisions: the daily screen's todos are Matt's, Kass's and both
+(M, K, MK) only, the top two of each by preference, and done items only
+when nothing is open. For the portrait line: "todos first; pictures
+shrink, or show just one picture if there's a lot going on." This amends
+§36's list and §38's four-card chain; landscape keeps its list, now
+filled the same way. The export moved to `schema_version` 6 and the
+panel reads only v6 (a v5 file is unusable, stub + log, §31), so the
+two deploy together.
+
+- **Export v6** is v5 (§37) with `next_up` replaced by `open`: every
+  owner key (all five), each a list of at most 10 (`OPEN_MAX`) of that
+  owner's open items, best first, each shaped and checked as a v5
+  `next_up` item was (a todo only for matt, kass or together; a square
+  only of one of its owner's cards). A missing owner, an eleventh item
+  or a bad item is an unusable export. `completed` is unchanged.
+- **Only M, K and MK** reach the daily screen, open or done
+  (`planner_source.DAILY_OWNERS`); Jeremy's and Krista's cards still
+  count as todos on the planner and their tags stay for the bingo card.
+  Each open item carries its `rank` in its owner's list; each done item
+  its full `done_at` with its local `date` for display.
+- **Open, then done.** While anything is open only open items show,
+  round-robin by rank (M1, K1, MK1, M2, K2, MK2, M3, ...), an owner who
+  has run out skipped: the first six (`TODO_PREFERRED`) are two each
+  when everyone has two, and when K has one, M's and MK's thirds fill in
+  so it is still six. With nothing open the done items show, the most
+  recently completed first, by `done_at` to the second (two the same
+  day in the order they were done). The count is whatever fits, not a
+  fixed cap; past it the last card says "+N more".
+- **The chain's length** (`_choose_line`). The line, polaroids and
+  chains, may run down to where the week starts at its natural height,
+  the limit the line already kept. In order: the largest s at which the
+  first six cards ("+N more" included) fit; if even s = 1.0 with both
+  polaroids can't hold them, one polaroid hangs instead, the day's
+  first photo (the recent one, §40; the print when there is no photo),
+  which leaves room for three chains, and the largest s for that. Then,
+  at that layout, cards are added in the round-robin's order while they
+  still fit, so a quiet week hangs a long chain (eight in one chain
+  beside the largest pictures) and a busy one two chains of four. Todos
+  beat the week too: a week too full for six even beside one polaroid
+  at s = 1.0 still hangs the six (then a "+N more" card when there
+  are more), and the week starts below them, its fullest days giving up
+  rows to "+N more" as in §38; it never runs past the bottom.
+- **Chains side by side**: as many as the room right of the polaroids
+  holds, up to three (`CHAIN_COLS`), each card at least `CHAIN_MIN_W`
+  (280) wide and at most 306; one chain alone may be 330. Two polaroids
+  at about the smallest line leave room for two; one leaves room for
+  three. Cards split evenly in reading order, down the first chain
+  then the next. A judgement call: the brief had dropping a polaroid
+  make room for a second chain, but two already fit beside both at s =
+  1.0, so only a third chain makes the drop worth anything.
+
 ## 40. A recent photo and an older one (2026-12-02)
 Matt: "It should pick one from the last two weeks, and one between 2 months
 and 18 months ago. If only one image is being displayed on the Inkplate, use

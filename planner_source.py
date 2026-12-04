@@ -1,13 +1,14 @@
 """The planner service's export, read for the planner screens (DECISIONS §31).
 
-The planner writes `inkplate.json` (schema_version 5) atomically, hourly and
+The planner writes `inkplate.json` (schema_version 6) atomically, hourly and
 on every edit; config.PLANNER_EXPORT names it. This module validates it and
 hands the screens the shapes they draw:
 
 - get_planner(today): the daily screen's {"events", "todos", ...} (the shape
-  planner_stub.get_planner documents). Todos are real: each of the five
-  owners' next one, a todo or a square of a card marked "as todos"
-  (DECISIONS §36). Events are real too when the planner has calendar
+  planner_stub.get_planner documents). Todos are real: M's, K's and MK's
+  ranked open items, each a todo or a square of a card marked "as todos"
+  (DECISIONS §36), and their completed ones; Jeremy's and Krista's are
+  not on the daily screen (DECISIONS §41). Events are real too when the planner has calendar
   feeds (`calendar` an object, its events already per-day and local, an
   empty list a real empty week); with none (`calendar` null) they are the
   stub's and the page says "Example events". A calendar not fetched for
@@ -29,7 +30,7 @@ from datasources import REPEATED_FAILURES
 
 log = logging.getLogger("inkplate.planner")
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 # Calendar events are Matt's, Kass's or both (an event on both calendars).
 CALENDAR_OWNERS = ("matt", "kass", "together")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -37,8 +38,12 @@ HHMM = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 # The planner's owners → the screens' owner tags (DECISIONS §33).
 OWNER_TAGS = {"matt": "m", "kass": "k", "together": "mk", "jeremy": "j", "krista": "kr"}
 # Only these own real todos; every owner can have a card's squares as todos
-# (DECISIONS §36), so next_up has all five.
+# (DECISIONS §36), so `open` has all five.
 TODO_OWNERS = ("matt", "kass", "together")
+# The owners the daily screen shows, open and done: Matt's choice, so the
+# chain stays the household's (DECISIONS §41).
+DAILY_OWNERS = ("matt", "kass", "together")
+OPEN_MAX = 10   # an owner's open items in the export, at most
 SIZES = (3, 4, 5)
 # A card's id: opaque to the panel, made by the planner (DECISIONS §35).
 CARD_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -155,8 +160,28 @@ def _calendar(cal) -> None:
             raise ValueError("an event's title is empty")
 
 
+def _open_item(item, owner: str, card_owner: dict) -> None:
+    """One of `owner`'s ranked open items: a todo (only TODO_OWNERS own
+    those) or a square of one of `owner`'s cards, with its text."""
+    what = f"open.{owner}"
+    if not isinstance(item, dict):
+        raise ValueError(f"an item of {what} is not an object")
+    kind = item.get("kind")
+    if kind == "todo":
+        if owner not in TODO_OWNERS:
+            raise ValueError(f"an item of {what} is a todo, but {owner} owns none")
+    elif kind == "square":
+        card = item.get("card")
+        if not isinstance(card, str) or card_owner.get(card) != owner:
+            raise ValueError(f"an item of {what} names a card that is not its owner's")
+        _string(item.get("card_name"), f"an item of {what}'s card_name")
+    else:
+        raise ValueError(f"an item of {what}'s kind is not todo or square")
+    _string(item.get("text"), f"an item of {what}'s text")
+
+
 def _validate(data) -> dict:
-    """The export if it matches schema_version 5, else ValueError naming the
+    """The export if it matches schema_version 6, else ValueError naming the
     field (never its contents: todo text is personal). Every shape is
     checked before it is used, so any malformed export is a ValueError."""
     if not isinstance(data, dict):
@@ -173,29 +198,17 @@ def _validate(data) -> dict:
     card_owner = {c["id"]: c["owner"] for c in cards}
     if len(card_owner) != len(cards):
         raise ValueError("two cards share an id")
-    next_up = data.get("next_up")
-    if not isinstance(next_up, dict):
-        raise ValueError("next_up is not an object")
+    items = data.get("open")
+    if not isinstance(items, dict):
+        raise ValueError("open is not an object")
     for owner in OWNER_TAGS:
-        if owner not in next_up:
-            raise ValueError(f"next_up has no {owner}")
-        item = next_up[owner]
-        if item is None:
-            continue
-        if not isinstance(item, dict):
-            raise ValueError(f"next_up.{owner} is not an object")
-        kind = item.get("kind")
-        if kind == "todo":
-            if owner not in TODO_OWNERS:
-                raise ValueError(f"next_up.{owner} is a todo, but {owner} owns none")
-        elif kind == "square":
-            card = item.get("card")
-            if not isinstance(card, str) or card_owner.get(card) != owner:
-                raise ValueError(f"next_up.{owner}'s card is not one of its owner's")
-            _string(item.get("card_name"), f"next_up.{owner}.card_name")
-        else:
-            raise ValueError(f"next_up.{owner}'s kind is not todo or square")
-        _string(item.get("text"), f"next_up.{owner}.text")
+        if owner not in items:
+            raise ValueError(f"open has no {owner}")
+        ranked = items[owner]
+        if not isinstance(ranked, list) or len(ranked) > OPEN_MAX:
+            raise ValueError(f"open.{owner} is not a list of at most {OPEN_MAX}")
+        for item in ranked:
+            _open_item(item, owner, card_owner)
     completed = data.get("completed")
     if not isinstance(completed, list):
         raise ValueError("completed is not a list")
@@ -293,13 +306,20 @@ def get_planner(today: date, now: datetime | None = None) -> dict:
     stub = planner_stub.get_planner(today)
     if data is None:
         return {**stub, "stale": None}
-    # One row per owner with a next item, M, K, MK, J, KR; a square's row is
-    # its text alone, without its card's name, to keep the row short.
-    open_todos = [{"owner": tag, "title": data["next_up"][o]["text"]}
-                  for o, tag in OWNER_TAGS.items() if data["next_up"][o]]
-    done_todos = [{"owner": OWNER_TAGS[t["owner"]], "title": t["text"],
-                   "date": _timestamp(t["done_at"], "done_at").astimezone().date().isoformat()}
-                  for t in data["completed"]]
+    # M's, K's and MK's open items with their rank in the owner's list (the
+    # screen interleaves them by it); a square's row is its text alone,
+    # without its card's name, to keep the row short. Done items carry
+    # when, to the second, so the latest can come first, and their local
+    # date to show.
+    open_todos = [{"owner": OWNER_TAGS[o], "title": item["text"], "rank": rank}
+                  for o in DAILY_OWNERS for rank, item in enumerate(data["open"][o])]
+    done_todos = []
+    for t in data["completed"]:
+        if t["owner"] in DAILY_OWNERS:
+            at = _timestamp(t["done_at"], "done_at")
+            done_todos.append({"owner": OWNER_TAGS[t["owner"]], "title": t["text"],
+                               "done_at": at.isoformat(),
+                               "date": at.astimezone().date().isoformat()})
     cal = data["calendar"]
     if cal is None:
         events = stub["events"]

@@ -5,7 +5,7 @@ null; planner_source, DECISIONS §37); `example: True` makes the screen say
 so. See DECISIONS §26.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 # (weekday 0 = Monday, "HH:MM" | None | "all day", owner, title)
 _EVENTS = [
@@ -32,22 +32,25 @@ _EVENTS = [
     (6, "19:00", "mk", "Dinner at Sam's"),
 ]
 
-# Every owner's next item: Jeremy and Krista's are squares of cards marked
-# "as todos" (DECISIONS §36), and there is a second one for Matt.
-_OPEN = [
-    ("m", "Book MOT"), ("k", "Call the vet"), ("mk", "Plan Christmas food"),
-    ("j", "Learn three chords"), ("kr", "Swim a mile"), ("m", "Renew car tax"),
-]
+# Each daily owner's ranked open items, best first: differing counts, so
+# the interleave shows (K runs out, the others' third items fill in;
+# DECISIONS §41).
+_OPEN = {"m": ["Book MOT", "Renew car tax", "Fix the gate"],
+         "k": ["Call the vet"],
+         "mk": ["Plan Christmas food", "Book the ferry"]}
 
-# (days before today it was done, owner, title)
-_DONE = [(1, "m", "Send invoice"), (2, "k", "Renew passport"),
-         (3, "mk", "Fix shower door")]
+# (days before today it was done, "HH:MM" UTC, owner, title)
+_DONE = [(1, "18:00", "m", "Send invoice"), (2, "09:30", "k", "Renew passport"),
+         (3, "12:00", "mk", "Fix shower door")]
 
 
 def get_planner(today: date) -> dict:
     """{"events": [{date, time, all_day, owner, title}], "todos": {"open":
-    [{owner, title}], "done": [{owner, title, date}]}, "example": True}.
-    Dates are ISO strings; `time` is "HH:MM" or None (untimed or all day).
+    [{owner, title, rank}], "done": [{owner, title, done_at, date}]},
+    "example": True}. Owners are tags, M, K and MK only; `rank` is the
+    item's place in its owner's list, 0 first; `done_at` an ISO timestamp
+    with its offset, `date` its local day. Dates are ISO strings; `time` is
+    "HH:MM" or None (untimed or all day).
 
     The contract the real sources must meet: events are per-day occurrences
     in local time; the adapter expands multi-day and overnight events into
@@ -58,10 +61,13 @@ def get_planner(today: date) -> dict:
                "all_day": t == "all day", "owner": owner, "title": title}
               for wd, t, owner, title in _EVENTS]
     done = [{"owner": owner, "title": title,
+             "done_at": datetime.combine(today - timedelta(days=ago), time.fromisoformat(hhmm),
+                                         timezone.utc).isoformat(),
              "date": (today - timedelta(days=ago)).isoformat()}
-            for ago, owner, title in _DONE]
+            for ago, hhmm, owner, title in _DONE]
     return {"events": events,
-            "todos": {"open": [{"owner": o, "title": t} for o, t in _OPEN],
+            "todos": {"open": [{"owner": o, "title": t, "rank": r}
+                               for o, items in _OPEN.items() for r, t in enumerate(items)],
                       "done": done},
             "example": True}
 
