@@ -143,11 +143,43 @@ def _layout_param(v, cfg: dict) -> str:
 
 
 def _current(cfg: dict | None = None) -> dict:
-    """What the dashboard is showing right now — for the pane's veto card.
-    From the cache (no network on the 10 s poll)."""
+    """What the panel is showing right now, for the pane's Now showing:
+    "animal" (the print that would hang, whether or not the page draws it)
+    and "photos" (the stored picks by slot, "recent" then "older"), each
+    with "on_panel": whether the page the panel shows draws it
+    (_on_panel_now). From the cache (no network on the 10 s poll)."""
     cfg = cfg or state.load_config()
     a = datasources.cached_animal()
-    return {"animal": _animal_summary(a, cfg) if a else None}
+    stored = datasources.cached_photos()
+    animal_on, photos_on = _on_panel_now(cfg, stored)
+    photos = [{"slot": slot, "id": p["id"], "place": p.get("place"),
+               "taken": p.get("taken"), "taken_text": screens._taken_text(p.get("taken")),
+               "on_panel": slot in photos_on}
+              for slot, p in stored.items() if p]
+    return {"animal": _animal_summary(a, cfg) | {"on_panel": animal_on} if a else None,
+            "photos": photos}
+
+
+def _on_panel_now(cfg: dict, stored: dict) -> tuple[bool, set[str]]:
+    """(whether the print hangs, the photo slots that hang) on the page the
+    panel shows, as screens draws it: the dashboard and the landscape daily
+    view hang the print alone; the portrait daily line hangs the print and
+    the recent photo, or with line_pictures "two_photos" both photos (the
+    older only when it is a different asset) and the print only when there
+    is no photo (screens._daily_portrait). Other screens hang neither."""
+    screen = cfg["screen"]
+    if screen not in screens.PRINT_SCREENS:
+        return False, set()
+    w, h = renderer.upright_size(cfg["rotation"])
+    if screen != "daily" or h <= w:
+        return True, set()
+    recent, older = stored.get("recent"), stored.get("older")
+    if cfg["line_pictures"] != "two_photos":
+        return True, {"recent"} if recent else set()
+    on = {"recent"} if recent else set()
+    if older and not (recent and older["id"] == recent["id"]):
+        on.add("older")
+    return not on, on
 
 
 def _animal_summary(a: dict, cfg: dict) -> dict:
@@ -212,6 +244,29 @@ async def api_config(request: Request):
     return cfg
 
 
+@app.get("/api/picture/animal")
+async def api_picture_animal():
+    """The cached print's image, as downloaded, for the pane's Now showing
+    thumbnail. 404 while none is cached."""
+    path = datasources._cache_dir() / datasources.ANIMAL_IMG
+    if not datasources.cached_animal() or not path.exists():
+        raise HTTPException(404, "no animal image cached")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/picture/photo/{slot}")
+async def api_picture_photo(slot: str):
+    """A stored photo's preview by slot ("recent" or "older"), for the
+    pane's thumbnails. The file is looked up from the slot, never taken
+    from the request. 404 for another slot or while none is stored."""
+    if slot not in ("recent", "older"):
+        raise HTTPException(404, "slot must be recent or older")
+    p = datasources.cached_photos()[slot]
+    if not p:
+        raise HTTPException(404, f"no {slot} photo stored")
+    return FileResponse(p["path"], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/render")
 async def api_render():
     """Manual push: re-render now and bump the version so the device redraws
@@ -229,9 +284,10 @@ async def api_render():
 async def api_cycle(request: Request):
     """Next animal: advance the daily animal sequence by one (persisted, so
     device and preview stay in sync). Next photo ("photo"): choose the
-    day's photo again from Immich, or both photos in two-photos mode
-    (DECISIONS §39), never one shown now, and keep the choice for the rest
-    of the day. Re-renders immediately; the version bumps via the content
+    photo in `slot` ("recent", the first, or "older", the second) again
+    from Immich and keep the other; without a slot, the first photo, or
+    both in two-photos mode (DECISIONS §39). Never a photo stored now, and
+    the choice holds for the rest of the period (animal_period_days). Re-renders immediately; the version bumps via the content
     hash. A photo that can't be chosen leaves the current ones up: 409
     without an Immich key, 502 when Immich fails or has too few photos."""
     body = await request.json()
@@ -243,10 +299,13 @@ async def api_cycle(request: Request):
         state.log_event("config", f"cycled animal (offset {cfg['animal_offset']})")
         m = await _rerender("cycle")
     elif what == "photo":
-        count = 2 if cfg["line_pictures"] == "two_photos" else 1
+        slot = body.get("slot")
+        if slot not in (None, "recent", "older"):
+            raise HTTPException(400, "slot must be recent or older")
+        count = 2 if cfg["line_pictures"] == "two_photos" and slot is None else 1
         noun = "photos" if count == 2 else "photo"
         try:
-            picks = await asyncio.to_thread(datasources.cycle_photos, count)
+            picks = await asyncio.to_thread(datasources.cycle_photos, count, None, slot)
         except Exception as e:
             # Broad on purpose: any failure keeps the current photos up, and
             # is reported to the pane and the log, never passed off as success.

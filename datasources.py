@@ -982,8 +982,9 @@ def find_animal(file: str) -> dict | None:
 # ── daily photo (Immich, DECISIONS §32) ───────────────────────────────────────
 # One photo a day from the household's Immich for the portrait daily screen
 # (two in its two-photos mode, DECISIONS §39: a recent one and an older one,
-# §40), chosen once per local day (the container's TZ, DECISIONS §11) and kept in
-# DATA_DIR/cache/ so every render that day shows the same one.
+# §40), chosen once per period of animal_period_days local days, as the animal
+# is (the container's TZ, DECISIONS §11), and kept in DATA_DIR/cache/ so every
+# render in the period shows the same one.
 
 PHOTO_CACHE = "photo.json"
 PHOTO_BATCH = 50     # assets per /search/random call
@@ -1180,14 +1181,26 @@ def _photo_key_set() -> bool:
     return False
 
 
-def get_photos(count: int = 1, day: date | None = None) -> list[dict]:
+def _same_period(for_date, day: date, period_days: int) -> bool:
+    """True when a pick made for `for_date` (ISO) still holds on `day`: both
+    fall in the same `period_days` bucket, the animal's (slot_for, without
+    the animal's cycle offset)."""
+    try:
+        made = date.fromisoformat(str(for_date))
+    except ValueError:
+        return False
+    return slot_for(made, period_days) == slot_for(day, period_days)
+
+
+def get_photos(count: int = 1, day: date | None = None, period_days: int = 1) -> list[dict]:
     """The day's photos, `count` (1 or 2) at most: each {id, path, for_date,
     taken (ISO date or None), place (photo_place, or None), city, state,
     country, width, height}. The first is a recent photo, the second an
-    older one (_photo_windows, DECISIONS §40). Chosen once per local day; a
-    later render the same day reuses them without asking Immich, and a
-    second photo asked for later the same day is added to the first (never
-    the same asset).
+    older one (_photo_windows, DECISIONS §40). Chosen once per period, as
+    the animal is (`period_days`, config animal_period_days; 1: once per
+    local day); a later render in the period reuses them without asking
+    Immich, and a missing photo asked for later in the period is added to
+    the other (never the same asset), which stays.
     If choosing fails, the last good picks are kept (even an earlier day's)
     and the next try waits PHOTO_RETRY_S, so a failure is logged once per
     attempt rather than per render; too few usable photos counts as a
@@ -1199,9 +1212,9 @@ def get_photos(count: int = 1, day: date | None = None) -> list[dict]:
     with _photo_lock:
         cached = _cache_read(PHOTO_CACHE) or {}
         first, second = _with_path(cached.get("pick")), _with_path(cached.get("second"))
-        have_first = bool(first and first.get("for_date") == today)
-        have_second = bool(second and second.get("for_date") == today
-                           and first and second["id"] != first["id"])
+        have_first = bool(first and _same_period(first.get("for_date"), day, period_days))
+        have_second = bool(second and _same_period(second.get("for_date"), day, period_days)
+                           and not (have_first and second["id"] == first["id"]))
         if have_first and (count == 1 or have_second):
             return _shown(first, second, count)
         tried = cached.get("tried") or {}
@@ -1211,11 +1224,11 @@ def get_photos(count: int = 1, day: date | None = None) -> list[dict]:
         tried = None
         try:
             if not have_first:
-                first = _pick_photo(day, "recent")
+                first = _pick_photo(day, "recent", {second["id"]} if have_second else set())
                 picked.append(first)
-                if count == 2:
-                    second = None    # an earlier day's second is not today's
-            if count == 2:
+                if count == 2 and not have_second:
+                    second = None    # an earlier period's second is not this one's
+            if count == 2 and not have_second:
                 second = _pick_photo(day, "older", {first["id"]})
                 picked.append(second)
         except Exception as e:
@@ -1251,12 +1264,16 @@ def get_photo(day: date | None = None) -> dict | None:
     return photos[0] if photos else None
 
 
-def cycle_photos(count: int, day: date | None = None) -> list[dict]:
-    """The pane's "Next photo(s)": choose `count` new photos for the day (the
-    recent one, and with count 2 the older one too, each from its own
-    windows), none of them one stored now, and store them as the day's picks (so they hold
-    all day and survive a restart). Raises on any failure, including too
-    few new photos, and then the stored picks are left as they were."""
+def cycle_photos(count: int, day: date | None = None, slot: str | None = None) -> list[dict]:
+    """The pane's "Next photo": choose a new photo for `slot` ("recent", the
+    first, or "older", the second) and keep the other as it is; without a
+    slot, choose `count` new photos (the recent one, and with count 2 the
+    older one too, each from its own windows). Never one stored now, in
+    either slot. The new picks are stored as the period's (so they hold and
+    survive a restart). Raises on any failure, including too few new
+    photos, and then the stored picks are left as they were."""
+    if slot not in (None, "recent", "older"):
+        raise ValueError(f"unknown photo slot {slot!r}")
     if not config.IMMICH_FRAME_API_KEY:
         raise LookupError("IMMICH_FRAME_API_KEY is not set")
     day = day or date.today()
@@ -1264,16 +1281,34 @@ def cycle_photos(count: int, day: date | None = None) -> list[dict]:
         cached = _cache_read(PHOTO_CACHE) or {}
         old = [p for p in (cached.get("pick"), cached.get("second")) if p and p.get("id")]
         exclude = {p["id"] for p in old}
-        picks = [_pick_photo(day, "recent", exclude)]
-        if count == 2:
-            picks.append(_pick_photo(day, "older", exclude | {picks[0]["id"]}))
-        # In one-photo mode the second is kept as it was: it shows again if
-        # the pane switches to two photos today.
-        second = picks[1] if count == 2 else cached.get("second")
-        _store_photos(picks[0], second, None)
+        if slot == "recent":
+            picks = [_pick_photo(day, "recent", exclude)]
+            first, second = picks[0], cached.get("second")
+        elif slot == "older":
+            picks = [_pick_photo(day, "older", exclude)]
+            first, second = cached.get("pick"), picks[0]
+        else:
+            picks = [_pick_photo(day, "recent", exclude)]
+            if count == 2:
+                picks.append(_pick_photo(day, "older", exclude | {picks[0]["id"]}))
+            # In one-photo mode the second is kept as it was: it shows again if
+            # the pane switches to two photos in this period.
+            first, second = picks[0], picks[1] if count == 2 else cached.get("second")
+        _store_photos(first, second, None)
         for p in picks:
             log.info("photo for %s (cycled): asset %s", day, p["id"])
         return [_with_path(p) for p in picks]
+
+
+def cached_photos() -> dict[str, dict | None]:
+    """The stored picks by slot, {"recent": the first, "older": the
+    second}, each with its preview's path or None, without asking Immich:
+    for the pane's state poll. None for both while photos are off (no
+    Immich key), as get_photos then hangs none."""
+    if not config.IMMICH_FRAME_API_KEY:
+        return {"recent": None, "older": None}
+    cached = _cache_read(PHOTO_CACHE) or {}
+    return {"recent": _with_path(cached.get("pick")), "older": _with_path(cached.get("second"))}
 
 
 def _bare(pick: dict | None) -> dict | None:
