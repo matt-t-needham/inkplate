@@ -113,10 +113,9 @@
   #card-list button { border:1px solid var(--surface1); border-radius:8px; }
   #card-note { color:var(--subtext); font-size:13px; }
   #card-note:empty { display:none; }
-  /* The daily line's pictures, under the switcher while Daily is shown. */
-  .line-pick { padding-top:10px; }
+  /* The daily line's pictures, under the render buttons while Daily is shown. */
+  .line-pick { margin:0; padding:10px 0 0; }
   .line-pick[hidden] { display:none; }
-  .line-pick .k { color:var(--subtext); }
   .line-pick .hint { color:var(--subtext); font-size:13px; flex-basis:100%; }
   /* Next animal / Next photo: tap-sized */
   .preview-bar button { min-height:44px; }
@@ -148,15 +147,6 @@
   <span id="card-note"></span>
   <span class="msg" id="card-msg"></span>
 </div>
-<div class="switcher line-pick" id="line-pick" role="group" aria-labelledby="line-pick-k" hidden>
-  <span class="k" id="line-pick-k">Line pictures</span>
-  <div class="seg">
-    <button type="button" data-pictures="print_photo" aria-pressed="false">Animal + photo</button>
-    <button type="button" data-pictures="two_photos" aria-pressed="false">Two photos</button>
-  </div>
-  <span class="msg" id="line-msg"></span>
-  <span class="hint">Portrait only: the landscape daily and the dashboard keep the print.</span>
-</div>
 
 <main>
   <div class="col">
@@ -168,6 +158,14 @@
         <button class="ghost" id="btn-cycle-animal">Next animal</button>
         <button class="ghost" id="btn-cycle-photo">Next photo</button>
         <span class="msg" id="cycle-msg"></span>
+      </div>
+      <div class="switcher line-pick" id="line-pick" role="group" aria-label="Line pictures" hidden>
+        <div class="seg">
+          <button type="button" data-pictures="print_photo" aria-pressed="false">Animal + photo</button>
+          <button type="button" data-pictures="two_photos" aria-pressed="false">Two photos</button>
+        </div>
+        <span class="msg" id="line-msg"></span>
+        <span class="hint">Portrait only: the landscape daily and the dashboard keep the print.</span>
       </div>
     </div>
 
