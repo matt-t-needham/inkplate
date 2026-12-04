@@ -81,8 +81,20 @@
   .stat .v { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
   .stat .v.green { color:var(--green); } .stat .v.red { color:var(--red); }
 
-  /* Now showing */
-  .now-row { margin-bottom:14px; }
+  /* Now showing: one row per picture, each with its thumbnail (the
+     cached file) and its own cycle button; the print not on the panel last. */
+  .now-list { display:flex; flex-direction:column; gap:16px; }
+  #now-photos { display:contents; }   /* its rows sit in the list's order */
+  #cycle-msg { order:3; }
+  #cycle-msg:empty { display:none; }
+  .now-row { display:grid; grid-template-columns:64px minmax(0, 1fr); gap:4px 12px; }
+  .now-row .thumb {
+    width:64px; height:64px; object-fit:cover; border-radius:6px;
+    border:1px solid var(--surface1); background:var(--bg); grid-row:span 2;
+  }
+  .now-row .thumb.none { visibility:hidden; }
+  .now-row .btn-row, .now-row .meta-line { grid-column:1 / -1; }
+  .now-row button { min-height:44px; }
   .now-row .k { color:var(--subtext); font-size:11px; margin-bottom:4px; }
   .now-row .v { font-weight:600; }
   .now-row .sub { color:var(--subtext); font-size:12px; }
@@ -117,7 +129,7 @@
   .line-pick { margin:0; padding:10px 0 0; }
   .line-pick[hidden] { display:none; }
   .line-pick .hint { color:var(--subtext); font-size:13px; flex-basis:100%; }
-  /* Next animal / Next photo: tap-sized */
+  /* Render now: tap-sized */
   .preview-bar button { min-height:44px; }
 </style>
 </head>
@@ -155,9 +167,6 @@
       <div id="preview-ctl"></div>
       <div class="preview-bar">
         <button class="primary" id="btn-render">Render now → push</button>
-        <button class="ghost" id="btn-cycle-animal">Next animal</button>
-        <button class="ghost" id="btn-cycle-photo">Next photo</button>
-        <span class="msg" id="cycle-msg"></span>
       </div>
       <div class="switcher line-pick" id="line-pick" role="group" aria-label="Line pictures" hidden>
         <div class="seg">
@@ -179,15 +188,21 @@
   <div class="col">
     <div class="card">
       <h2>Now showing</h2>
-      <div class="now-row" style="margin-bottom:0">
-        <div class="k">Animal</div>
-        <div class="v" id="now-animal">—</div>
-        <div class="sub" id="now-animal-sub"></div>
-        <div class="btn-row">
-          <button class="ghost" id="btn-rotate-animal" title="Turn the plate a quarter clockwise — for a scan bound in sideways. Remembered for this image.">Rotate ↻</button>
-          <button class="danger" id="btn-veto-animal">Veto image</button>
+      <div class="now-list">
+        <div class="now-row" id="now-animal-row">
+          <img class="thumb none" id="now-animal-thumb" alt="">
+          <div class="k" id="now-animal-k">Animal</div>
+          <div><div class="v" id="now-animal">—</div>
+            <div class="sub" id="now-animal-sub"></div></div>
+          <div class="btn-row">
+            <button class="ghost" id="btn-cycle-animal">Next animal</button>
+            <button class="ghost" id="btn-rotate-animal" title="Turn the plate a quarter clockwise — for a scan bound in sideways. Remembered for this image.">Rotate ↻</button>
+            <button class="danger" id="btn-veto-animal">Veto image</button>
+          </div>
+          <div class="meta-line"><a href="review" style="color:var(--text)">Review upcoming prints</a></div>
         </div>
-        <div class="meta-line"><a href="review" style="color:var(--text)">Review upcoming prints</a></div>
+        <div id="now-photos"></div>
+        <span class="msg" id="cycle-msg"></span>
       </div>
     </div>
 
@@ -202,7 +217,7 @@
         </select></div>
       <div class="field" id="field-portrait-layout"><label for="f-portrait-layout" title="hero: engraving centred above a symmetric weather band (temperature centred, forecast left, sunrise/sunset right) and a centred snow row along the bottom border. stack: weather and caption on top, engraving below.">Portrait layout</label><select id="f-portrait-layout"></select></div>
       <div class="field"><label for="f-refresh" title="How often the panel itself redraws — governs how fresh the temperature is. Slots count from a daily anchor (06:00 by default), so there is always a refresh then.">Refresh cadence (min)</label><input id="f-refresh" type="number" min="1" max="1440"></div>
-      <div class="field"><label for="f-animal-period" title="How often a new engraving is chosen.">Animal cadence (days)</label><input id="f-animal-period" type="number" min="1" max="365"></div>
+      <div class="field"><label for="f-animal-period" title="How often a new engraving and photos are chosen.">Image cadence (days)</label><input id="f-animal-period" type="number" min="1" max="365"></div>
       <div class="field"><label for="f-tethered">Tethered mode (no deep sleep)</label><input id="f-tethered" type="checkbox"></div>
       <div class="field"><label for="f-poll">Tethered poll (sec)</label><input id="f-poll" type="number" min="5" max="600"></div>
       <div class="field"><label for="f-location">Weather location</label><input id="f-location" type="text" maxlength="60" style="width:140px;background:var(--bg);color:var(--text);border:1px solid var(--surface1);border-radius:6px;padding:6px 8px;font:inherit"></div>
@@ -283,41 +298,23 @@ $('btn-render').addEventListener('click', async () => {
   }
 });
 
-async function cycle(what, btn) {
+// Next animal / Next photo, from each picture's row in Now showing. Immich
+// is often the thing that's down, so a failure is shown inline under the
+// rows rather than in a dialog. A photo cycles only its own slot.
+async function cycle(body, btn) {
   const orig = btn.textContent;
   btn.disabled = true; btn.textContent = '…';
   try {
-    const r = await fetch('api/cycle', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({what}),
-    });
-    if (!r.ok) throw new Error((await r.json()).detail || r.status);
+    await api('POST', 'api/cycle', body);
     await loadState();
     refreshPreviewImg();
   } catch (e) {
-    alert('Cycle failed: ' + e.message);
+    flash($('cycle-msg'), orig + ' failed: ' + e.message, false, 8000);
   } finally {
     btn.disabled = false; btn.textContent = orig;
   }
 }
-$('btn-cycle-animal').addEventListener('click', e => cycle('animal', e.target));
-
-// Next photo(s): Immich is often the thing that's down, so a failure is
-// shown beside the button rather than in a dialog. Labelled by the mode.
-let photoLabel = 'Next photo';
-$('btn-cycle-photo').addEventListener('click', async e => {
-  const btn = e.target;
-  btn.disabled = true; btn.textContent = '…';
-  try {
-    await api('POST', 'api/cycle', {what: 'photo'});
-    await loadState();
-    refreshPreviewImg();
-  } catch (err) {
-    flash($('cycle-msg'), photoLabel + ' failed: ' + err.message, false, 8000);
-  } finally {
-    btn.disabled = false; btn.textContent = photoLabel;
-  }
-});
+$('btn-cycle-animal').addEventListener('click', e => cycle({what: 'animal'}, e.target));
 
 $('btn-save').addEventListener('click', async () => {
   const msg = $('save-msg');
@@ -387,9 +384,6 @@ function renderScreen(st) {
   $('line-pick').hidden = cfg.screen !== 'daily';
   document.querySelectorAll('.switcher button[data-pictures]').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.pictures === cfg.line_pictures)));
-  photoLabel = cfg.line_pictures === 'two_photos' ? 'Next photos' : 'Next photo';
-  const pb = $('btn-cycle-photo');
-  if (!pb.disabled) pb.textContent = photoLabel;
   chosenCard = cfg.bingo_card;
   if (cfg.screen === 'bingo') renderCards();
   const sel = $('f-screen');
@@ -454,12 +448,26 @@ async function api(method, url, body) {
   return j;
 }
 
-// ── Now showing: veto ──
+// ── Now showing: a row per picture on the panel, and the print always
+// (labelled when the page doesn't draw it) ──
+// A thumbnail's src changes only with its picture, so the poll doesn't
+// refetch it; one that 404s is hidden.
+function setThumb(img, url) {
+  if (!url) { img.removeAttribute('src'); img.classList.add('none'); return; }
+  if (img.getAttribute('src') === url) return;
+  img.classList.remove('none');
+  img.onerror = () => img.classList.add('none');
+  img.src = url;
+}
+let photosKey = null;
 function renderNow(st) {
   const cur = st.current;
   if (!cur) return;
   const a = cur.animal;
   const layout = st.art_layout ? st.art_layout.key : null;
+  $('now-animal-k').textContent = a && !a.on_panel ? 'Animal · not on the panel' : 'Animal';
+  $('now-animal-row').style.order = a && !a.on_panel ? 2 : 0;
+  setThumb($('now-animal-thumb'), a && a.file ? 'api/picture/animal?v=' + encodeURIComponent(a.file) : null);
   $('now-animal').textContent = a ? a.common_name : 'none cached yet';
   $('now-animal-sub').textContent = a ? [a.sci_name, a.year, a.artist,
     a.rotation ? 'turned ' + a.rotation + '°' : null,
@@ -467,6 +475,36 @@ function renderNow(st) {
   ].filter(Boolean).join(' · ') : '';
   $('btn-veto-animal').disabled = !(a && a.file);
   $('btn-rotate-animal').disabled = !(a && a.file);
+
+  const shown = (cur.photos || []).filter(p => p.on_panel);
+  const key = JSON.stringify(shown);
+  if (key === photosKey) return;   // unchanged: keep the rows (and focus)
+  photosKey = key;
+  // Places come from photo metadata: textContent, never innerHTML.
+  $('now-photos').replaceChildren(...shown.map((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'now-row';
+    const img = document.createElement('img');
+    img.className = 'thumb'; img.alt = '';
+    setThumb(img, 'api/picture/photo/' + p.slot + '?v=' + encodeURIComponent(p.id));
+    const k = document.createElement('div');
+    k.className = 'k';
+    k.textContent = shown.length > 1 ? 'Photo ' + (i + 1) : 'Photo';
+    const text = document.createElement('div');
+    const v = document.createElement('div'), sub = document.createElement('div');
+    v.className = 'v'; sub.className = 'sub';
+    v.textContent = p.place || p.taken_text || 'No place or date';
+    sub.textContent = p.place ? (p.taken_text || '') : '';
+    text.append(v, sub);
+    const btns = document.createElement('div');
+    btns.className = 'btn-row';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ghost'; b.textContent = 'Next photo';
+    b.addEventListener('click', () => cycle({what: 'photo', slot: p.slot}, b));
+    btns.append(b);
+    row.append(img, k, text, btns);
+    return row;
+  }));
 }
 
 async function veto(what, btn) {

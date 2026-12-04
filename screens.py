@@ -1751,7 +1751,7 @@ def _line_pictures(width: int, height: int, cfg: dict) -> tuple[list[dict], bool
     if height <= width:
         return [], False
     two = cfg.get("line_pictures") == "two_photos"
-    return datasources.get_photos(2 if two else 1), two
+    return datasources.get_photos(2 if two else 1, period_days=cfg["animal_period_days"]), two
 
 
 def _daily(width: int, height: int, animal: dict | None, planner: dict, today: date,

@@ -329,7 +329,7 @@ def test_two_photos_replace_the_print_on_the_portrait_line_only(data_dir, fake_d
     _figure_plate().save(fake_data["animal"]["path"])
     _, photo = _pictures(tmp_path)
     asked, have = [], [photo, {**photo, "id": "b"}]
-    monkeypatch.setattr(datasources, "get_photos", lambda n=1, day=None: asked.append(n) or have[:n])
+    monkeypatch.setattr(datasources, "get_photos", lambda n=1, day=None, period_days=1: asked.append(n) or have[:n])
     drawn, real_art = [], screens._draw_art
     monkeypatch.setattr(screens, "_draw_art", lambda *a, **k: drawn.append(a[1]) or real_art(*a, **k))
     lines = _chosen(monkeypatch)

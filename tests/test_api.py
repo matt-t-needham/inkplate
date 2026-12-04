@@ -486,6 +486,52 @@ def test_next_photo_failure_keeps_the_photo_and_returns_an_error(client, immich,
     assert client.post("/api/cycle", json={"what": "photo"}).status_code == 409
 
 
+def test_next_photo_by_slot_changes_only_that_slot(client, immich):
+    """Cycling one photo keeps the other, and never picks the other's asset
+    even when the search offers it first."""
+    import datasources
+    client.post("/api/config", json={"line_pictures": "two_photos"})
+    immich["results"] = [[_asset(1)], [_asset(2)]]
+    assert [p["id"] for p in datasources.get_photos(2)] == ["asset-1", "asset-2"]
+    immich["results"] = [[_asset(1), _asset(2), _asset(3)], [_asset(3), _asset(1), _asset(4)]]
+    assert client.post("/api/cycle", json={"what": "photo", "slot": "older"}).status_code == 200
+    assert [p["id"] for p in datasources.get_photos(2)] == ["asset-1", "asset-3"]
+    assert client.post("/api/cycle", json={"what": "photo", "slot": "recent"}).status_code == 200
+    assert [p["id"] for p in datasources.get_photos(2)] == ["asset-4", "asset-3"]
+    assert client.post("/api/cycle", json={"what": "photo", "slot": "third"}).status_code == 400
+
+
+def test_now_showing_flags_what_the_panel_draws(client, monkeypatch):
+    """on_panel follows screens: the portrait daily line hangs the print and
+    the recent photo, or with two photos both photos and no print; the
+    landscape daily view and the dashboard hang the print alone. The
+    pictures are served by slot."""
+    import datasources
+    monkeypatch.setattr(config, "IMMICH_FRAME_API_KEY", "test-key")
+    picks = {}
+    for slot, key in (("recent", "pick"), ("older", "second")):
+        Image.new("RGB", (40, 30)).save(datasources._photo_dir() / f"{slot}.jpg")
+        picks[key] = {"id": slot, "file": f"{slot}.jpg", "for_date": "2026-12-04",
+                      "taken": "2026-08-19", "place": "Bend, Oregon"}
+    datasources._cache_write(datasources.PHOTO_CACHE, picks)
+    datasources._cache_write("animal.json", {"data": {"file": "File:Fox.tif",
+                                                      "common_name": "fox"}})
+
+    def shown(**cfg):
+        assert client.post("/api/config", json=cfg).status_code == 200
+        cur = client.get("/api/state").json()["current"]
+        return cur["animal"]["on_panel"], {p["slot"] for p in cur["photos"] if p["on_panel"]}
+    assert shown(screen="daily", rotation=90, line_pictures="print_photo") == (True, {"recent"})
+    assert shown(line_pictures="two_photos") == (False, {"recent", "older"})
+    assert shown(rotation=0) == (True, set())
+    assert shown(screen="dashboard", rotation=90) == (True, set())
+    assert shown(screen="bingo") == (False, set())
+    r = client.get("/api/picture/photo/older")
+    assert r.status_code == 200 and r.content == (datasources._photo_dir() / "older.jpg").read_bytes()
+    assert r.headers["cache-control"] == "no-store"
+    assert client.get("/api/picture/photo/pick").status_code == 404
+
+
 def test_line_pictures_is_validated_and_a_change_re_renders(client):
     """Unknown values: 400 from the pane, the default from disk. A change
     re-renders at the next request, as a screen change does."""

@@ -897,6 +897,19 @@ def test_a_single_pick_photo_json_still_loads_and_gains_a_second(immich):
     assert immich["previews"] == ["asset-2"]
 
 
+def test_photos_hold_for_the_animal_period(immich):
+    """With animal_period_days 3 the photos are chosen once per 3-day bucket,
+    the animal's (slot_for): kept through the bucket's last day, chosen
+    again on the next bucket's first."""
+    start = date(2026, 11, 23)
+    start += timedelta(days=-start.toordinal() % 3)          # a bucket's first day
+    immich["results"] = [[_asset(1)], [_asset(2)]]
+    assert datasources.get_photos(1, start, period_days=3)[0]["id"] == "asset-1"
+    assert datasources.get_photos(1, start + timedelta(days=2), period_days=3)[0]["id"] == "asset-1"
+    assert len(immich["bodies"]) == 1
+    assert datasources.get_photos(1, start + timedelta(days=3), period_days=3)[0]["id"] == "asset-2"
+
+
 @pytest.mark.parametrize("city, state, country, expected", [
     ("Portland", "Oregon", "United States of America", "Portland, Oregon"),
     ("Singapore", "Singapore", "Singapore", "Singapore"),            # state = city: the country, deduped
