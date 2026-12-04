@@ -189,6 +189,24 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 42. The todo chain fills with done items, never "+N more" (2026-12-04)
+Matt's decisions, amending §41 for the portrait chain and the landscape list:
+
+- **No "+N more" card.** It took a whole card slot to say something
+  nobody acts on from the wall. That slot shows another real todo;
+  rows past what fits are simply not shown.
+- **Done items fill leftover slots.** Open items come first, in §41's
+  round-robin; when they don't fill the chain, the most recently done
+  items fill the rest (newest first). Before, done items showed only
+  when nothing was open, so a short open list left the chain half
+  empty.
+- **Only open items size the line.** `_choose_line` makes room for up
+  to `TODO_PREFERRED` *open* items (shrinking the pictures, then
+  dropping to one); done items only take slots the open ones leave at
+  that layout, so they never shrink or drop a picture.
+- Landscape's list follows the same fill rule. The week's per-day
+  "+N more" (§38) is unchanged: there it says events are hidden.
+
 ## 41. The todo chain runs long; planner export v6 (2026-12-04)
 Matt's decisions: the daily screen's todos are Matt's, Kass's and both
 (M, K, MK) only, the top two of each by preference, and done items only
