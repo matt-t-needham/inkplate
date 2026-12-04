@@ -25,22 +25,22 @@ def test_open_rows_go_round_robin_by_rank_and_an_owner_who_runs_out_is_skipped()
     assert [t["title"] for t, _ in rows] == ["m0", "k0", "mk0", "m1", "mk1", "m2", "mk2", "mk3"]
 
 
-def test_done_shows_only_when_nothing_is_open_latest_first():
-    """One open item hides every done one. With none open, done items come
-    latest first by when they were done, to the second, across offsets."""
-    done = [{"owner": "m", "title": "morning", "done_at": "2026-11-17T09:00:00+00:00",
-             "date": "2026-11-17"},
-            {"owner": "k", "title": "evening", "done_at": "2026-11-17T12:00:00-08:00",
-             "date": "2026-11-17"},
-            {"owner": "mk", "title": "noon", "done_at": "2026-11-17T13:00:00+01:00",
-             "date": "2026-11-17"},
-            {"owner": "m", "title": "before", "done_at": "2026-11-16T23:00:00+00:00",
-             "date": "2026-11-16"}]
-    assert screens._todo_rows({"open": _open(k=1), "done": done}) == [
-        ({"owner": "k", "title": "k0", "rank": 0}, False)]
-    rows = screens._todo_rows({"open": [], "done": done})
+DONE = [{"owner": "m", "title": "morning", "done_at": "2026-11-17T09:00:00+00:00",
+         "date": "2026-11-17"},
+        {"owner": "k", "title": "evening", "done_at": "2026-11-17T12:00:00-08:00",
+         "date": "2026-11-17"},
+        {"owner": "mk", "title": "noon", "done_at": "2026-11-17T13:00:00+01:00",
+         "date": "2026-11-17"},
+        {"owner": "m", "title": "before", "done_at": "2026-11-16T23:00:00+00:00",
+         "date": "2026-11-16"}]
+
+
+def test_done_rows_follow_the_open_ones_latest_first():
+    """Done items come after every open one, latest first by when they
+    were done, to the second, across offsets."""
+    rows = screens._todo_rows({"open": _open(k=1), "done": DONE})
     assert [(t["title"], d) for t, d in rows] == [
-        ("evening", True), ("noon", True), ("morning", True), ("before", True)]
+        ("k0", False), ("evening", True), ("noon", True), ("morning", True), ("before", True)]
 
 
 def test_daily_and_dashboard_placements_are_independent(data_dir, fake_data):
@@ -245,7 +245,9 @@ def _cards(lines):
 
 def test_a_quiet_week_hangs_more_than_six_todos_and_keeps_the_week_whole(monkeypatch, tmp_path):
     """Spare height goes to the chain: past the preferred six, still above
-    where the week starts at its natural height, with both pictures."""
+    where the week starts at its natural height, with both pictures. With
+    more open todos than fit, every slot is a real todo in order: no
+    "+N more" card takes the last one."""
     animal, photo = _pictures(tmp_path)
     lines = _chosen(monkeypatch)
     planner = {"events": _events([1] * 7), "todos": {"open": _open(m=4, k=4, mk=4)}}
@@ -255,7 +257,30 @@ def test_a_quiet_week_hangs_more_than_six_todos_and_keeps_the_week_whole(monkeyp
     assert len(cards) > screens.TODO_PREFERRED
     assert len(line.polaroids) == 2
     assert line.bottom + gap <= screens.WEEK_BOTTOM - screens._natural_week(days)
-    assert cards[-1] == f"+{12 - len(cards) + 1} more"
+    assert len(cards) < 12
+    assert cards == screens._todo_rows(planner["todos"])[:len(cards)]
+
+
+def test_done_todos_fill_the_slots_open_ones_leave_without_moving_the_pictures(monkeypatch, tmp_path):
+    """Two open todos on a roomy week leave slots; the latest done items
+    fill them, newest first. The pictures hang exactly as they do with no
+    done items: done ones never shrink or drop a polaroid."""
+    animal, photo = _pictures(tmp_path)
+    lines = _chosen(monkeypatch)
+    # Weeks where six open todos would shrink both pictures, or drop one.
+    for per_day in ([3] * 7, [5] * 7):
+        events = _events(per_day)
+        screens._daily(1200, 1600, animal, {"events": events, "todos": {"open": _open(m=1, k=1)}},
+                       WEDNESDAY, [photo])
+        bare = lines[-1][0]
+        screens._daily(1200, 1600, animal,
+                       {"events": events, "todos": {"open": _open(m=1, k=1), "done": DONE}},
+                       WEDNESDAY, [photo])
+        filled = lines[-1][0]
+        assert (filled.s, filled.polaroids) == (bare.s, bare.polaroids), per_day
+        if per_day[0] == 3:                     # room to spare: done items fill it
+            cards = [(t["title"], d) for t, d in _cards(lines)]
+            assert cards[:4] == [("m0", False), ("k0", False), ("evening", True), ("noon", True)]
 
 
 def test_a_packed_week_drops_a_polaroid_but_never_a_preferred_todo(monkeypatch, tmp_path):
@@ -277,15 +302,15 @@ def test_a_packed_week_drops_a_polaroid_but_never_a_preferred_todo(monkeypatch, 
     line, (days, cards, rows, gap) = lines[-1]
     assert [h.card.kind for h in line.polaroids] == ["photo"]
     assert len(_cards(lines)) >= screens.TODO_PREFERRED
-    both = screens._line_layout(screens.LINE_S[0], cards, screens._todo_cards(rows, screens.TODO_PREFERRED + 1))
+    both = screens._line_layout(screens.LINE_S[0], cards, rows[:screens.TODO_PREFERRED])
     assert both.bottom + gap > screens.WEEK_BOTTOM - screens._natural_week(days)
     blocks.clear()
     screens._daily(1200, 1600, animal, {"events": _events([12] * 7), "todos": todos},
                    WEDNESDAY, [photo])
     assert len(lines[-1][0].polaroids) == 1
     shown = _cards(lines)
-    assert len(shown) > screens.TODO_PREFERRED                    # all six todos ...
-    assert shown[-1] == f"+{12 - len(shown) + 1} more"              # ... then "+N more"
+    assert shown == screens._todo_rows(todos)[:len(shown)]        # all real todos ...
+    assert len(shown) >= screens.TODO_PREFERRED                   # ... at least the six
     for h, col in blocks:
         assert col[-1].y + col[-1].h <= h          # the week ends by WEEK_BOTTOM
 
