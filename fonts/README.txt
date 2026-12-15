@@ -24,3 +24,9 @@ Caveat-Variable.ttf  (+ Caveat-OFL.txt)
   instances are Regular and Bold, so screens._hand sets the weight by axis
   (600 for the place, 500 for the date). The marker hand on the photo
   polaroid's foot (DECISIONS §32).
+
+NotoEmoji-Variable.ttf  (+ NotoEmoji-OFL.txt)
+  Noto Emoji — © 2013 Google LLC. SIL Open Font License 1.1.
+  Fetched from https://github.com/google/fonts
+  (ofl/notoemoji/NotoEmoji[wght].ttf, renamed). Outline emoji, one weight
+  axis (300-700). Draws the emoji the text fonts lack (emoji_text.py).

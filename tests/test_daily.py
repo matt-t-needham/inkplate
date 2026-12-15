@@ -430,3 +430,24 @@ def test_two_photos_replace_the_print_on_the_portrait_line_only(data_dir, fake_d
     asked.clear()
     screens.daily(1600, 1200)
     assert asked == [] and [a["common_name"] for a in drawn] == ["fox"]
+
+
+def test_day_weather_lands_on_blank_paper_from_today_on_and_moves_nothing():
+    """In the tightest week there is (columns full, one-event days at the
+    smallest gap and at the page's foot), whichever day is today and even
+    at a three-digit high: the weather touches no other ink, the line and
+    the week stay where they were, and days before today have none."""
+    from PIL import ImageChops
+    forecast = {(MONDAY + timedelta(days=i)).isoformat(): {"code": 95, "tmax": 42.0} for i in range(7)}
+    planner = {"events": _events([1, 12, 12, 1, 1, 12, 1]), "todos": {}}
+    for i in range(7):
+        today = MONDAY + timedelta(days=i)
+        bare, _ = screens._daily(1200, 1600, None, planner, today)
+        img, _ = screens._daily(1200, 1600, None, planner, today, forecast=forecast)
+        drawn = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
+        ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
+        assert ImageChops.multiply(drawn, ink).getbbox() is None, i
+        assert drawn.getbbox()[3] < 1600 - 4, i
+        shown = [len(_ink_runs(ImageChops.invert(drawn).convert("RGB"), x, x + screens.WEEK_DAY_W))
+                 for x, _ in screens.WEEK_COLS]
+        assert shown == [max(0, 4 - i), min(3, 7 - i)], i

@@ -185,6 +185,29 @@ def get_weather(latitude: float, longitude: float) -> dict | None:
                          config.WEATHER_TTL_S, fetch, "weather")
 
 
+def get_forecast(latitude: float, longitude: float) -> dict | None:
+    """{ISO date: {"code", "tmax"}} from today on, a week and a day so a copy
+    cached before midnight still covers the next day's week. Apart from
+    get_weather for its longer cache (config.FORECAST_TTL_S). A day the API
+    has no figures for is left out."""
+    def fetch():
+        daily = _get_json(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": latitude, "longitude": longitude,
+                "daily": "weather_code,temperature_2m_max",
+                "timezone": "auto", "forecast_days": 8,
+            },
+        )["daily"]
+        return {day: {"code": code, "tmax": tmax}
+                for day, code, tmax in zip(daily["time"], daily["weather_code"],
+                                           daily["temperature_2m_max"])
+                if code is not None and tmax is not None}
+
+    return _cached_fetch(f"forecast_{latitude:.3f}_{longitude:.3f}.json",
+                         config.FORECAST_TTL_S, fetch, "forecast")
+
+
 # ── snow report (Open-Meteo, seasonal) ────────────────────────────────────────
 
 def get_snow(latitude: float, longitude: float) -> dict | None:

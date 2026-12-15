@@ -189,6 +189,26 @@ the joke: "Rhinoceros · Rhinoceros indicus · of South Asia · as depicted by
 Conrad Gessner, Zürich, 1551". Anatomy-plate filter extended to French and
 English tokens (Buffon's beaver-gland diagrams, no thank you).
 
+## 43. Emoji, and each day's weather in the week (2026-12-15)
+Matt's decisions: emoji in event names, todos and bingo squares are drawn
+in black and white, and each day of the week shows its weather and high
+without taking extra space.
+
+- **Emoji** (`emoji_text.py`): Pillow has no font fallback, so an emoji
+  DejaVu or Michroma lacks came out as an empty box. Those characters,
+  and only those, are drawn from Noto Emoji: outline art in the text's
+  ink. Colour emoji would dither to speckle at 28 px. A joined sequence
+  (family, skin tone, gendered pose) shows its first emoji and a flag
+  its two letters: joining them needs libraqm's shaping, and having that
+  in the image would also shift all the other text a little.
+- **The day's weather** (portrait only) is an icon and the high in °F
+  under the weekday, from today on; a past day has none. It
+  ends at most 7 px past the shortest day, in the gap every day leaves,
+  so nothing moves for it. Today's disc went from 62 to 52 px across to
+  make the same room (amends §38).
+- **The forecast is cached 6 h** (`FORECAST_TTL_S`), apart from the
+  dashboard's 30 min: a high that moves a degree is a 20 s redraw.
+
 ## 42. The todo chain fills with done items, never "+N more" (2026-12-04)
 Matt's decisions, amending §41 for the portrait chain and the landscape list:
 

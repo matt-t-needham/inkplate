@@ -54,6 +54,9 @@ DEFAULT_SNOW_LONGITUDE = float(os.environ.get("INKPLATE_SNOW_LON", "-121.6649"))
 DEFAULT_SNOW_LOCATION_NAME = os.environ.get("INKPLATE_SNOW_LOCATION", "Mt. Hood Meadows")
 SNOW_TTL_S = int(os.environ.get("INKPLATE_SNOW_TTL_S", "3600"))
 WEATHER_TTL_S = int(os.environ.get("INKPLATE_WEATHER_TTL_S", "1800"))
+# The week's forecast on the daily screen. Long on purpose: each time a high
+# moves by a degree the panel redraws, so it may move at most this often.
+FORECAST_TTL_S = int(os.environ.get("INKPLATE_FORECAST_TTL_S", str(6 * 3600)))
 # Contact for the User-Agent sent to public APIs (Wikimedia asks for one).
 CONTACT = os.environ.get("INKPLATE_CONTACT", "https://github.com/matt-t-needham/inkplate")
 
@@ -119,6 +122,8 @@ FONT_WEATHER_PATHS = [
 # Caveat (SIL OFL 1.1), a variable font with a weight axis: the photo
 # polaroid's handwriting (DECISIONS §32).
 FONT_HAND_PATH = str(_APP_DIR / "fonts" / "Caveat-Variable.ttf")
+# Noto Emoji (SIL OFL 1.1), outline emoji for text people typed (emoji_text).
+FONT_EMOJI_PATH = str(_APP_DIR / "fonts" / "NotoEmoji-Variable.ttf")
 FONT_SERIF_ITALIC_PATHS = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf",  # host dev fallback
