@@ -432,40 +432,62 @@ def test_two_photos_replace_the_print_on_the_portrait_line_only(data_dir, fake_d
     assert asked == [] and [a["common_name"] for a in drawn] == ["fox"]
 
 
-def test_day_weather_and_todays_box_touch_nothing_and_move_nothing(monkeypatch):
+def test_day_weather_lands_on_blank_paper_from_today_on_and_moves_nothing(monkeypatch):
     """In the tightest week there is (columns full, one-event days at the
     smallest gap and at the page's foot), whichever day is today and even
-    at a three-digit high: the weather touches no other ink, the line and
-    the week stay where they were, and days before today have none. Today's
-    box is clear of everything around it, and its text of its edges."""
+    at a three-digit high: the weather touches no other ink but today's
+    sparkles, the line and the week stay where they were, and days before
+    today have none."""
     from PIL import ImageChops
+    monkeypatch.setattr(screens, "_sparkles", lambda *a: None)
     forecast = {(MONDAY + timedelta(days=i)).isoformat(): {"code": 95, "tmax": 42.0} for i in range(7)}
     planner = {"events": _events([1, 12, 12, 1, 1, 12, 1]), "todos": {}}
-    boxes, real = [], screens._draw_day
-
-    def spy(img, dy, today, events, b, x, top, *a):
-        if dy == today:
-            l, t, r, bottom = screens.WEEK_TODAY_BOX
-            boxes.append((x + l, round(top + t), x + r, round(top + bottom)))
-        real(img, dy, today, events, b, x, top, *a)
-    monkeypatch.setattr(screens, "_draw_day", spy)
     for i in range(7):
         today = MONDAY + timedelta(days=i)
         bare, _ = screens._daily(1200, 1600, None, planner, today)
         img, _ = screens._daily(1200, 1600, None, planner, today, forecast=forecast)
-        l, t, r, b = box = boxes[-1]
-        assert b <= 1600 - 4, i
-        around = img.crop((l - 3, t - 3, r + 3, b + 3))
-        around.paste((255, 255, 255), (3, 3, 3 + r - l, 3 + b - t))
-        assert around.getcolors() == [(around.width * around.height, (255, 255, 255))], i
-        edge = img.crop(box)
-        edge.paste((0, 0, 0), (2, 2, r - l - 2, b - t - 2))
-        assert edge.getcolors() == [(edge.width * edge.height, (0, 0, 0))], i
-
         drawn = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
+        ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
+        assert ImageChops.multiply(drawn, ink).getbbox() is None, i
+        assert drawn.getbbox()[3] < 1600 - 4, i
         shown = [len(_ink_runs(ImageChops.invert(drawn).convert("RGB"), x, x + screens.WEEK_DAY_W))
                  for x, _ in screens.WEEK_COLS]
         assert shown == [max(0, 4 - i), min(3, 7 - i)], i
-        drawn.paste(0, box)
-        ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
-        assert ImageChops.multiply(drawn, ink).getbbox() is None, i
+
+
+def test_todays_sparkles_lie_under_everything_whole_and_change_only_by_day(monkeypatch):
+    """Over four weeks of todays in the tightest week: every black pixel
+    drawn without the sparkles is there with them, no star is cut by the
+    frame or touched by a faded day's checker (which would grey it), and
+    they differ from the day before but not between renders of one day."""
+    from PIL import Image, ImageChops
+    stars, fades, before = [], [], None
+    real, real_fade = screens._sparkles, screens._knock_out
+
+    def spy(img, *a):
+        alone = Image.new("RGB", img.size, "white")
+        real(alone, *a)
+        stars.append(alone.convert("L").point(lambda v: 255 if v < 255 else 0))
+        real(img, *a)
+    monkeypatch.setattr(screens, "_knock_out", lambda img, rect: fades.append(rect) or real_fade(img, rect))
+    for i in range(28):
+        today = MONDAY + timedelta(days=i)
+        events = [{**e, "date": (date.fromisoformat(e["date"]) + timedelta(days=i - i % 7)).isoformat()}
+                  for e in _events([1, 12, 12, 1, 1, 12, 1])]
+        planner = {"events": events, "todos": {}}
+        monkeypatch.setattr(screens, "_sparkles", lambda *a: None)
+        bare, _ = screens._daily(1200, 1600, None, planner, today)
+        monkeypatch.setattr(screens, "_sparkles", spy)
+        fades.clear()
+        img, _ = screens._daily(1200, 1600, None, planner, today)
+        black = bare.convert("L").point(lambda v: 255 if v == 0 else 0)
+        changed = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
+        assert ImageChops.multiply(changed, black).getbbox() is None, today
+        x0, _, _, y1 = stars[-1].getbbox()
+        assert x0 > 0 and y1 < 1600, today
+        assert len(fades) == i % 7
+        for rect in fades:
+            assert stars[-1].crop(tuple(map(round, rect))).getbbox() is None, (today, rect)
+        assert stars[-1].tobytes() != before, today
+        before = stars[-1].tobytes()
+    assert img.tobytes() == screens._daily(1200, 1600, None, planner, today)[0].tobytes()
