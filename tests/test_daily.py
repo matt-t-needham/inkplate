@@ -432,22 +432,40 @@ def test_two_photos_replace_the_print_on_the_portrait_line_only(data_dir, fake_d
     assert asked == [] and [a["common_name"] for a in drawn] == ["fox"]
 
 
-def test_day_weather_lands_on_blank_paper_from_today_on_and_moves_nothing():
+def test_day_weather_and_todays_box_touch_nothing_and_move_nothing(monkeypatch):
     """In the tightest week there is (columns full, one-event days at the
     smallest gap and at the page's foot), whichever day is today and even
     at a three-digit high: the weather touches no other ink, the line and
-    the week stay where they were, and days before today have none."""
+    the week stay where they were, and days before today have none. Today's
+    box is clear of everything around it, and its text of its edges."""
     from PIL import ImageChops
     forecast = {(MONDAY + timedelta(days=i)).isoformat(): {"code": 95, "tmax": 42.0} for i in range(7)}
     planner = {"events": _events([1, 12, 12, 1, 1, 12, 1]), "todos": {}}
+    boxes, real = [], screens._draw_day
+
+    def spy(img, dy, today, events, b, x, top, *a):
+        if dy == today:
+            l, t, r, bottom = screens.WEEK_TODAY_BOX
+            boxes.append((x + l, round(top + t), x + r, round(top + bottom)))
+        real(img, dy, today, events, b, x, top, *a)
+    monkeypatch.setattr(screens, "_draw_day", spy)
     for i in range(7):
         today = MONDAY + timedelta(days=i)
         bare, _ = screens._daily(1200, 1600, None, planner, today)
         img, _ = screens._daily(1200, 1600, None, planner, today, forecast=forecast)
+        l, t, r, b = box = boxes[-1]
+        assert b <= 1600 - 4, i
+        around = img.crop((l - 3, t - 3, r + 3, b + 3))
+        around.paste((255, 255, 255), (3, 3, 3 + r - l, 3 + b - t))
+        assert around.getcolors() == [(around.width * around.height, (255, 255, 255))], i
+        edge = img.crop(box)
+        edge.paste((0, 0, 0), (2, 2, r - l - 2, b - t - 2))
+        assert edge.getcolors() == [(edge.width * edge.height, (0, 0, 0))], i
+
         drawn = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
-        ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
-        assert ImageChops.multiply(drawn, ink).getbbox() is None, i
-        assert drawn.getbbox()[3] < 1600 - 4, i
         shown = [len(_ink_runs(ImageChops.invert(drawn).convert("RGB"), x, x + screens.WEEK_DAY_W))
                  for x, _ in screens.WEEK_COLS]
         assert shown == [max(0, 4 - i), min(3, 7 - i)], i
+        drawn.paste(0, box)
+        ink = bare.convert("L").point(lambda v: 255 if v < 255 else 0)
+        assert ImageChops.multiply(drawn, ink).getbbox() is None, i
