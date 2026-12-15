@@ -64,6 +64,13 @@ def test_weather_parse_and_cache(data_dir, no_network, monkeypatch):
     assert len(calls) == 2
 
 
+def test_forecast_leaves_out_a_day_without_figures(data_dir, monkeypatch):
+    raw = {"daily": {"time": ["2026-12-15", "2026-12-16"], "weather_code": [3, None],
+                     "temperature_2m_max": [9.6, None]}}
+    monkeypatch.setattr(datasources, "_get_json", lambda url, params=None, timeout=15.0: raw)
+    assert datasources.get_forecast(1.0, 2.0) == {"2026-12-15": {"code": 3, "tmax": 9.6}}
+
+
 def test_weather_stale_on_error(data_dir, no_network, monkeypatch):
     good = {"ok": True}
     monkeypatch.setattr(datasources, "_cached_fetch",

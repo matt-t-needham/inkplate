@@ -31,6 +31,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 import config
 import datasources
+import emoji_text
 import planner_source
 from palette import SPECTRA_COLORS
 
@@ -72,7 +73,7 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[str]:
     words, lines, cur = text.split(), [], ""
     for w in words:
         trial = f"{cur} {w}".strip()
-        if draw.textlength(trial, font=font) <= max_w or not cur:
+        if emoji_text.length(draw, trial, font) <= max_w or not cur:
             cur = trial
         else:
             lines.append(cur)
@@ -1485,6 +1486,8 @@ WEEK_DAY_GAP, WEEK_SPREAD_MAX = 18, 70      # between days; spare height added p
 WEEK_MIN_ROWS = 2          # a day keeps this many rows before a fuller one gives up more
 WEEK_NUM, WEEK_WD = 40, 14 # day number and weekday (Michroma)
 WEEK_DAY_W = 88            # the day number's column
+WEEK_DISC = 26             # today's disc, its radius
+WEEK_WX, WEEK_WX_ICON, WEEK_WX_Y = 16, 20, 82   # the day's high, its icon, their centre line
 WEEK_TIME, WEEK_TIME_W = 21, 104   # time (Michroma), and its column
 WEEK_ALLDAY = 15
 WEEK_TAG_W, WEEK_TAG_H, WEEK_TAG_FONT = 48, 34, 20
@@ -1556,9 +1559,9 @@ def _owner_tag(d: ImageDraw.ImageDraw, x: int, y: int, w: int, h: int, owner: st
 
 def _fit(d: ImageDraw.ImageDraw, text: str, font, max_w: int) -> str:
     """`text`, cut with an ellipsis to fit max_w."""
-    if max_w <= 0 or d.textlength(text, font=font) <= max_w:
+    if max_w <= 0 or emoji_text.length(d, text, font) <= max_w:
         return text
-    while text and d.textlength(text + "…", font=font) > max_w:
+    while text and emoji_text.length(d, text + "…", font) > max_w:
         text = text[:-1]
     return text.rstrip() + "…"
 
@@ -1678,7 +1681,7 @@ def _draw_calendar(d: ImageDraw.ImageDraw, events: list[dict], today: date, x: i
                 d.text((time_x, mid), ev["time"], font=f_time, fill=ink, anchor="lm")
             _owner_tag(d, tag_x, mid - tag_h // 2, tag_w, tag_h, ev.get("owner"), f_tag,
                        outline=max(1, X(3)), faded=past)
-            d.text((title_x, mid), text, font=f_title, fill=ink, anchor="lm", **halo)
+            emoji_text.draw(d, (title_x, mid), text, f_title, ink, "lm", **halo)
         y += h + gap
     return y - gap
 
@@ -1706,11 +1709,11 @@ def _draw_todos(d: ImageDraw.ImageDraw, todos: dict, x: int, top: int, width: in
         when = _done_when(t) if done else ""
         ww = int(d.textlength(when, font=f_txt)) if when else 0
         text = _fit(d, t.get("title") or "", f_txt, right - tx - (ww + X(16) if ww else 0))
-        d.text((tx, mid), text, font=f_txt, fill=ink, anchor="lm")
+        emoji_text.draw(d, (tx, mid), text, f_txt, ink, "lm")
         if when:
             d.text((right, mid), when, font=f_txt, fill=ink, anchor="rm")
         if done:
-            d.line([(tx, mid), (tx + d.textlength(text, font=f_txt), mid)], fill=ink, width=strike)
+            d.line([(tx, mid), (tx + emoji_text.length(d, text, f_txt), mid)], fill=ink, width=strike)
             if when:
                 d.line([(right - ww, mid), (right, mid)], fill=ink, width=strike)
 
@@ -1744,8 +1747,10 @@ def daily(width: int, height: int) -> Image.Image:
     import state
     cfg = state.load_config()
     today = date.today()
+    # Only the portrait week has the day's weather.
+    forecast = datasources.get_forecast(cfg["latitude"], cfg["longitude"]) if height > width else None
     return _daily(width, height, _animal(cfg), planner_source.get_planner(today), today,
-                  *_line_pictures(width, height, cfg))[0]
+                  *_line_pictures(width, height, cfg), forecast=forecast)[0]
 
 
 def _line_pictures(width: int, height: int, cfg: dict) -> tuple[list[dict], bool]:
@@ -1759,15 +1764,18 @@ def _line_pictures(width: int, height: int, cfg: dict) -> tuple[list[dict], bool
 
 
 def _daily(width: int, height: int, animal: dict | None, planner: dict, today: date,
-           photos: list[dict] | None = None, two_photos: bool = False):
+           photos: list[dict] | None = None, two_photos: bool = False,
+           forecast: dict | None = None):
     """The daily view drawn from its data: (image, the Art drawn or None).
     In portrait the Art is the rectangle around the polaroids, with no
     placement or geometry: the print is shown whole and can't be moved.
     `photos` (datasources.get_photos) hang on the line in portrait only:
     the first beside the print, or with `two_photos` the first two in
-    place of it (DECISIONS §39)."""
+    place of it (DECISIONS §39). `forecast` (datasources.get_forecast) is
+    drawn in portrait only."""
     if height > width:
-        return _daily_portrait(width, height, animal, planner, today, photos or [], two_photos)
+        return _daily_portrait(width, height, animal, planner, today, photos or [], two_photos,
+                               forecast or {})
     img = Image.new("RGB", (width, height), WHITE)
     X, Y = _scalers(width, height, LANDSCAPE)
     box = _daily_art_box(width, height)
@@ -1829,7 +1837,7 @@ def _stale_marker(d: ImageDraw.ImageDraw, x: int, top: int, text: str, X, Y) -> 
 
 
 def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
-                    today: date, photos: list[dict], two_photos: bool = False):
+                    today: date, photos: list[dict], two_photos: bool, forecast: dict):
     """Portrait daily view (DECISIONS §38): a washing line across the top,
     with the print and the day's photo pegged on as polaroids and the
     todos hanging from it as a chain of cards, and under it the week in
@@ -1869,7 +1877,8 @@ def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
     for (x, w), col, dates, evs in zip(WEEK_COLS, blocks, (week[:4], week[4:]),
                                        (days[:4], days[4:])):
         for b, dy, day_events in zip(col, dates, evs):
-            _draw_day(img, dy, today, day_events, b, x, y0 + b.y, w, X, Y)
+            _draw_day(img, dy, today, day_events, b, x, y0 + b.y, w, X, Y,
+                      forecast.get(dy.isoformat()))
     return img, (Art(rect, None, None) if rect else None)
 
 
@@ -2187,16 +2196,16 @@ def _chain_card(img: Image.Image, d: ImageDraw.ImageDraw, item, x: int, y: int, 
     f_date = _font(Y(CHAIN_DATE))
     dw = d.textlength(when, font=f_date) + X(14) if when else 0
     lines = _wrap_cut(d, t.get("title") or "", f_txt, room, 2)
-    at = next((j for j, ln in enumerate(lines) if d.textlength(ln, font=f_txt) + dw <= room), None)
+    at = next((j for j, ln in enumerate(lines) if emoji_text.length(d, ln, f_txt) + dw <= room), None)
     if when and at is None:
         lines, at = _wrap_cut(d, t.get("title") or "", f_txt, room - dw, 2), 0
     strike = max(1, Y(2))
     for j, ln in enumerate(lines):
         base = y + Y(42 + 32 * j)
-        d.text((tx, base), ln, font=f_txt, fill=ink, anchor="ls")
+        emoji_text.draw(d, (tx, base), ln, f_txt, ink, "ls")
         if done:
             mid = base - round(f_txt.size * 0.32)
-            d.line([(tx, mid), (tx + d.textlength(ln, font=f_txt), mid)], fill=ink, width=strike)
+            d.line([(tx, mid), (tx + emoji_text.length(d, ln, f_txt), mid)], fill=ink, width=strike)
     if when:
         base = y + Y(42 + 32 * at)
         d.text((x + w - pad, base), when, font=f_date, fill=ink, anchor="rs")
@@ -2273,9 +2282,10 @@ def _plan_week(days: list[list[dict]], h: float) -> list[_Block]:
 
 
 def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _Block,
-              x: int, top: float, w: int, X, Y) -> None:
+              x: int, top: float, w: int, X, Y, weather: dict | None) -> None:
     """One day at (x, top), layout px: its number (in a black disc for
-    today) with the weekday under it, then a row per event — time or ALL
+    today) with the weekday under it and, from today on, its `weather` (a
+    get_forecast entry) under that; then a row per event — time or ALL
     DAY, owner tag, title cut to fit after a whole word — or "Nothing on";
     "+N more" when it shows fewer rows than events. A day before today is
     then faded by a checker knock-out (_knock_out)."""
@@ -2283,12 +2293,12 @@ def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _B
     f_wd = _font(Y(WEEK_WD), style="display")
     nx, ny = X(x), Y(top + 2)
     if dy == today:
-        r = round(WEEK_NUM * 0.78)
+        r = WEEK_DISC
         d.ellipse([nx, ny, nx + X(2 * r), ny + Y(2 * r)], fill=BLACK)
-        size = WEEK_NUM * (0.72 if dy.day > 9 else 1)
+        size = WEEK_NUM * (0.58 if dy.day > 9 else 0.8)
         d.text((nx + X(r), ny + Y(r)), str(dy.day), font=_font(Y(round(size)), style="display"),
                fill=WHITE, anchor="mm")
-        d.text((nx + X(r), ny + Y(2 * r + WEEK_WD + 8)), dy.strftime("%a").upper(), font=f_wd,
+        d.text((nx + X(r), ny + Y(2 * r + WEEK_WD + 1)), dy.strftime("%a").upper(), font=f_wd,
                fill=BLACK, anchor="ms")
     else:
         base = ny + Y(round(WEEK_NUM * 0.92))
@@ -2296,6 +2306,9 @@ def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _B
                anchor="ls")
         d.text((nx + X(2), base + Y(WEEK_WD + 12)), dy.strftime("%a").upper(), font=f_wd,
                fill=BLACK, anchor="ls")
+
+    if weather and dy >= today:
+        _day_weather(d, weather, nx + X(2), Y(top + WEEK_WX_Y), X, Y)
 
     rx, right = x + WEEK_DAY_W, x + w
     f_more = _font(Y(WEEK_MORE), style="serif_italic")
@@ -2320,10 +2333,23 @@ def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _B
         _owner_tag(d, X(tag_x), Y(mid - WEEK_TAG_H / 2), X(WEEK_TAG_W), Y(WEEK_TAG_H),
                    ev.get("owner"), f_tag, outline=max(1, X(3)))
         title = _fit_words(d, (ev.get("title") or "").split(), f_title, X(right - title_x))
-        d.text((X(title_x), Y(mid + WEEK_TEXT * 0.36)), title, font=f_title, fill=BLACK,
-               anchor="ls")
+        emoji_text.draw(d, (X(title_x), Y(mid + WEEK_TEXT * 0.36)), title, f_title, BLACK, "ls")
     if dy < today:
         _knock_out(img, (X(x - 4), Y(top - 4), X(x + w + 4), Y(top + b.h + 4)))
+
+
+def _day_weather(d: ImageDraw.ImageDraw, weather: dict, x: int, cy: int, X, Y) -> None:
+    """The day's weather icon and high (°F) on one line from x, centred on
+    cy, frame px. It ends a few px under the shortest day (WEEK_HEAD), in
+    the gap every day leaves, so no day grows for it (DECISIONS §43)."""
+    cp = WI_GLYPHS[datasources.icon_kind(weather["code"])]
+    size = Y(WEEK_WX_ICON)
+    iw = _glyph_width(d, cp, size)
+    _glyph(d, round(x + iw / 2), cy, size, cp, ICON_INK)
+    high = str(_c_to_f(weather["tmax"]))
+    f = _font(Y(WEEK_WX), style="display")
+    _, t, _, b = d.textbbox((0, 0), high, font=f)
+    _deg(d, x + iw + X(6), round(cy - (t + b) / 2), high, Y(WEEK_WX), BLACK)
 
 
 def _line_notes(d: ImageDraw.ImageDraw, planner: dict, x: int, top: int, X, Y) -> None:
@@ -2612,11 +2638,11 @@ def _fit_words(d: ImageDraw.ImageDraw, words: list[str], font, max_w: int) -> st
     after them; when not even one word and the ellipsis fit, cut mid-word
     (_fit)."""
     text = " ".join(words)
-    if d.textlength(text, font=font) <= max_w:
+    if emoji_text.length(d, text, font) <= max_w:
         return text
     for k in range(len(words) - 1, 0, -1):
         head = " ".join(words[:k]).rstrip(",;:.-")
-        if d.textlength(head + "…", font=font) <= max_w:
+        if emoji_text.length(d, head + "…", font) <= max_w:
             return head + "…"
     return _fit(d, text, font, max_w)
 
@@ -2635,12 +2661,12 @@ def _wrap_widths(d: ImageDraw.ImageDraw, words: list[str], font, widths: list[in
             lines.append(_fit_words(d, words[i:], font, w))
             return lines, len(words)
         cur = words[i]
-        if d.textlength(cur, font=font) > w:
+        if emoji_text.length(d, cur, font) > w:
             if not cut:
                 break
             cur = _fit(d, cur, font, w)
         i += 1
-        while i < len(words) and d.textlength(f"{cur} {words[i]}", font=font) <= w:
+        while i < len(words) and emoji_text.length(d, f"{cur} {words[i]}", font) <= w:
             cur = f"{cur} {words[i]}"
             i += 1
         lines.append(cur)
@@ -2667,7 +2693,7 @@ def _fit_summary(d: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int, Y,
             if widths is None:
                 break
             if one_per_line and n == 2:
-                if all(d.textlength(w, font=f) <= lw for w, lw in zip(words, widths)):
+                if all(emoji_text.length(d, w, f) <= lw for w, lw in zip(words, widths)):
                     return f, size, words
                 continue
             lines, used = _wrap_widths(d, words, f, widths)
@@ -2686,8 +2712,8 @@ def _fit_summary(d: ImageDraw.ImageDraw, text: str, max_w: int, max_h: int, Y,
         rest = words[used:]
         if used < len(words) and len(lines) < n - 1:
             continue   # a word wider than its line
-        if rest and d.textlength(rest[0] + "…", font=f) > widths[-1] and \
-                d.textlength(" ".join(rest), font=f) > widths[-1]:
+        if rest and emoji_text.length(d, rest[0] + "…", f) > widths[-1] and \
+                emoji_text.length(d, " ".join(rest), f) > widths[-1]:
             continue   # the last line would cut its first word
         return f, size, _wrap_widths(d, words, f, widths, cut=True)[0]
     return f, size, [_fit_words(d, words, f, max_w)]
@@ -2720,8 +2746,8 @@ def _bingo(width: int, height: int, card: dict) -> Image.Image:
     d.text((width - m, mid), count, font=f_count, fill=BLACK, anchor="rm")
     room = (width - m - int(d.textlength(count, font=f_count)) - X(40)) - m - X(24) - X(72)
     title = _fit(d, card["title"], f_title, room)
-    d.text((m, mid), title, font=f_title, fill=BLACK, anchor="lm")
-    tag_x = m + int(d.textlength(title, font=f_title)) + X(24)
+    emoji_text.draw(d, (m, mid), title, f_title, BLACK, "lm")
+    tag_x = m + int(emoji_text.length(d, title, f_title)) + X(24)
     _owner_tag(d, tag_x, mid - Y(23), X(72), Y(46), card["owner"], _font(Y(30)),
                outline=max(1, X(4)))
 
@@ -2753,8 +2779,8 @@ def _bingo(width: int, height: int, card: dict) -> Image.Image:
         lh = size * BINGO_LINE_H
         halo = {"stroke_width": max(2, Y(4)), "stroke_fill": WHITE} if sq["done"] else {}
         for i, ln in enumerate(lines):
-            d.text((cx, cy + (i - (len(lines) - 1) / 2) * lh), ln, font=f, fill=BLACK,
-                   anchor="mm", **halo)
+            emoji_text.draw(d, (cx, cy + (i - (len(lines) - 1) / 2) * lh), ln, f, BLACK, "mm",
+                            **halo)
     return img
 
 
