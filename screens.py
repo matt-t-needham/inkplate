@@ -24,7 +24,6 @@ Screens:
 import contextvars
 import logging
 import math
-import random
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
 
@@ -1487,14 +1486,9 @@ WEEK_DAY_GAP, WEEK_SPREAD_MAX = 18, 70      # between days; spare height added p
 WEEK_MIN_ROWS = 2          # a day keeps this many rows before a fuller one gives up more
 WEEK_NUM, WEEK_WD = 40, 14 # day number and weekday (Michroma)
 WEEK_DAY_W = 88            # the day number's column
-# Today's sparkles (_sparkles): how many, their radii, and the ring they sit
-# on around the date's centre, from the day's top-left.
-SPARKLE_N, SPARKLE_R = 8, (7, 19)
-SPARKLE_CENTRE, SPARKLE_RING = (38, 51), (54, 56)
-# Amber, as a 2x2 tile of pure inks: the dither leaves those as drawn, where
-# a mixed colour came out speckled differently in every star. No black in it,
-# so the writing over a star stays readable.
-SPARKLE_TILE = (YELLOW, RED, RED, YELLOW)
+# Today's bar: its width, its left edge in each column (the frame's edge, the
+# rule between the columns), and its least height, past the weather.
+WEEK_BAR_W, WEEK_BAR_X, WEEK_BAR_H = 12, (0, WEEK_RULE_X - 1), 98
 WEEK_WX, WEEK_WX_ICON, WEEK_WX_Y = 16, 20, 82   # the day's high, its icon, their centre line
 WEEK_TIME, WEEK_TIME_W = 21, 104   # time (Michroma), and its column
 WEEK_ALLDAY = 15
@@ -1874,9 +1868,6 @@ def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
     line = _choose_line(days, cards, _todo_rows(todos), gap)
     y0 = line.bottom + gap
     blocks = [_plan_week(days[:4], WEEK_BOTTOM - y0), _plan_week(days[4:], WEEK_BOTTOM - y0)]
-    # First, so that everything else is drawn over them.
-    i = today.weekday()
-    _sparkles(img, today, WEEK_COLS[i // 4][0], y0 + blocks[i // 4][i % 4].y, X, Y)
     rect = _draw_line(img, line, X, Y)
 
     d = ImageDraw.Draw(img)
@@ -1885,6 +1876,11 @@ def _daily_portrait(width: int, height: int, animal: dict | None, planner: dict,
     for y in range(round(y0), WEEK_BOTTOM - 6, 14):       # the rule between the columns
         d.line([(X(WEEK_RULE_X), Y(y)), (X(WEEK_RULE_X), Y(min(y + 6, WEEK_BOTTOM - 6)))],
                fill=BLACK, width=max(1, X(2)))
+    col, row = divmod(today.weekday(), 4)
+    b = blocks[col][row]
+    left, top = WEEK_BAR_X[col], y0 + b.y
+    d.rectangle([X(left), Y(top), X(left + WEEK_BAR_W) - 1, Y(top + max(b.h, WEEK_BAR_H)) - 1],
+                fill=BLACK)
     for (x, w), col, dates, evs in zip(WEEK_COLS, blocks, (week[:4], week[4:]),
                                        (days[:4], days[4:])):
         for b, dy, day_events in zip(col, dates, evs):
@@ -2292,35 +2288,6 @@ def _plan_week(days: list[list[dict]], h: float) -> list[_Block]:
     return blocks
 
 
-def _sparkles(img: Image.Image, today: date, x: int, top: float, X, Y) -> None:
-    """Four-pointed stars scattered around today's date, the day at (x, top),
-    layout px. The scatter is random but seeded by the date: new each day,
-    the same at every render of a day, since a change is a panel redraw.
-    One star per equal slice of the ring, so they never bunch on one side."""
-    rnd = random.Random(today.toordinal())
-    stars = Image.new("L", img.size, 0)
-    d = ImageDraw.Draw(stars)
-    turn = rnd.random()
-    for k in range(SPARKLE_N):
-        a = 2 * math.pi * (k + turn + rnd.uniform(-0.3, 0.3)) / SPARKLE_N
-        r = rnd.uniform(*SPARKLE_R) if k % 2 else rnd.uniform(SPARKLE_R[0], sum(SPARKLE_R) / 2)
-        out = rnd.uniform(0.95, 1.25)
-        cx = x + SPARKLE_CENTRE[0] + SPARKLE_RING[0] * out * math.cos(a)
-        cy = top + SPARKLE_CENTRE[1] + SPARKLE_RING[1] * out * math.sin(a)
-        # Whole: inside the frame, and clear of the faded days (_knock_out)
-        # above and in the column to the left, whose checker would grey them.
-        cx = max(cx, x - 22 + r)
-        cy = min(max(cy, top - WEEK_DAY_GAP + 5 + r), PORTRAIT[1] - 2 - r)
-        d.polygon([(X(cx + r * math.copysign(abs(math.cos(t)) ** 2.6, math.cos(t))),
-                    Y(cy + r * math.copysign(abs(math.sin(t)) ** 2.6, math.sin(t))))
-                   for t in (n * math.pi / 24 for n in range(48))], fill=255)
-    box = stars.getbbox()
-    ink = Image.new("RGB", (box[2] - box[0], box[3] - box[1]))
-    ink.putdata([SPARKLE_TILE[y % 2 * 2 + x_ % 2]
-                 for y in range(box[1], box[3]) for x_ in range(box[0], box[2])])
-    img.paste(ink, box[:2], stars.crop(box))
-
-
 def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _Block,
               x: int, top: float, w: int, X, Y, weather: dict | None) -> None:
     """One day at (x, top), layout px: its number with the weekday under
@@ -2328,7 +2295,7 @@ def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _B
     then a row per event — time or ALL DAY, owner tag, title cut to fit
     after a whole word — or "Nothing on" where a title goes; "+N more" when
     it shows fewer rows than events. A day before today is then faded by a
-    checker knock-out (_knock_out); today has its sparkles (_sparkles)."""
+    checker knock-out (_knock_out); today's bar is _daily_portrait's."""
     d = ImageDraw.Draw(img)
     f_wd = _font(Y(WEEK_WD), style="display")
     nx, ny = X(x), Y(top + 2)
