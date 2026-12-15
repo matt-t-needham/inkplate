@@ -205,11 +205,12 @@ without taking extra space.
   under the weekday, from today on; a past day has none. It
   ends at most 7 px past the shortest day, in the gap every day leaves,
   so nothing moves for it.
-- **Today** has sparkles: amber four-pointed stars scattered around the
-  date, under everything else on the page (amends §38's disc, which
-  looked squashed with the weather under it; a black box was ugly). Matt
-  picked them from eight mock-ups. The scatter is seeded by the date:
-  new each day, never within one, where a change would be a redraw.
+- **Today** has a solid black bar down its left, hugging the frame (or
+  the rule, Fri-Sun), as tall as its events; its date is drawn as any
+  other day's (amends §38's disc). Tried and dropped: a black box (ugly)
+  and scattered amber stars. Amber is a red and yellow dot pattern, and
+  on the real panel it looked like a stain: **small shapes need one pure
+  ink**, whatever the preview shows.
 - **"Nothing on"** is set like an event title, where the titles start.
 - **The forecast is cached 6 h** (`FORECAST_TTL_S`), apart from the
   dashboard's 30 min: a high that moves a degree is a 20 s redraw.
@@ -403,7 +404,7 @@ down the right). Landscape is unchanged.
   one can give more. Spare height is shared between the days, at most
   70 px per gap. An empty day says "Nothing on".
 - **Today** is a black disc behind its number: a shape, not a colour.
-  (Sparkles since §43.)
+  (A bar since §43.)
 - **Past days** are drawn normally, then faded by laying a 1 px white
   checker over the block, knocking out half the ink. The checker is pure
   paper on pure ink, so Floyd-Steinberg passes it through unchanged (as

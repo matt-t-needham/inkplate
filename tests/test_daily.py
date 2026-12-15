@@ -432,14 +432,12 @@ def test_two_photos_replace_the_print_on_the_portrait_line_only(data_dir, fake_d
     assert asked == [] and [a["common_name"] for a in drawn] == ["fox"]
 
 
-def test_day_weather_lands_on_blank_paper_from_today_on_and_moves_nothing(monkeypatch):
+def test_day_weather_lands_on_blank_paper_from_today_on_and_moves_nothing():
     """In the tightest week there is (columns full, one-event days at the
     smallest gap and at the page's foot), whichever day is today and even
-    at a three-digit high: the weather touches no other ink but today's
-    sparkles, the line and the week stay where they were, and days before
-    today have none."""
+    at a three-digit high: the weather touches no other ink, the line and
+    the week stay where they were, and days before today have none."""
     from PIL import ImageChops
-    monkeypatch.setattr(screens, "_sparkles", lambda *a: None)
     forecast = {(MONDAY + timedelta(days=i)).isoformat(): {"code": 95, "tmax": 42.0} for i in range(7)}
     planner = {"events": _events([1, 12, 12, 1, 1, 12, 1]), "todos": {}}
     for i in range(7):
@@ -455,39 +453,22 @@ def test_day_weather_lands_on_blank_paper_from_today_on_and_moves_nothing(monkey
         assert shown == [max(0, 4 - i), min(3, 7 - i)], i
 
 
-def test_todays_sparkles_lie_under_everything_whole_and_change_only_by_day(monkeypatch):
-    """Over four weeks of todays in the tightest week: every black pixel
-    drawn without the sparkles is there with them, no star is cut by the
-    frame or touched by a faded day's checker (which would grey it), and
-    they differ from the day before but not between renders of one day."""
-    from PIL import Image, ImageChops
-    stars, fades, before = [], [], None
-    real, real_fade = screens._sparkles, screens._knock_out
-
-    def spy(img, *a):
-        alone = Image.new("RGB", img.size, "white")
-        real(alone, *a)
-        stars.append(alone.convert("L").point(lambda v: 255 if v < 255 else 0))
-        real(img, *a)
-    monkeypatch.setattr(screens, "_knock_out", lambda img, rect: fades.append(rect) or real_fade(img, rect))
-    for i in range(28):
-        today = MONDAY + timedelta(days=i)
-        events = [{**e, "date": (date.fromisoformat(e["date"]) + timedelta(days=i - i % 7)).isoformat()}
-                  for e in _events([1, 12, 12, 1, 1, 12, 1])]
-        planner = {"events": events, "todos": {}}
-        monkeypatch.setattr(screens, "_sparkles", lambda *a: None)
-        bare, _ = screens._daily(1200, 1600, None, planner, today)
-        monkeypatch.setattr(screens, "_sparkles", spy)
-        fades.clear()
-        img, _ = screens._daily(1200, 1600, None, planner, today)
-        black = bare.convert("L").point(lambda v: 255 if v == 0 else 0)
-        changed = ImageChops.difference(img, bare).convert("L").point(lambda v: 255 if v else 0)
-        assert ImageChops.multiply(changed, black).getbbox() is None, today
-        x0, _, _, y1 = stars[-1].getbbox()
-        assert x0 > 0 and y1 < 1600, today
-        assert len(fades) == i % 7
-        for rect in fades:
-            assert stars[-1].crop(tuple(map(round, rect))).getbbox() is None, (today, rect)
-        assert stars[-1].tobytes() != before, today
-        before = stars[-1].tobytes()
-    assert img.tobytes() == screens._daily(1200, 1600, None, planner, today)[0].tobytes()
+def test_todays_bar_is_solid_beside_today_and_touches_only_the_rule():
+    """In the tightest week, whichever day is today: the page has one solid
+    black bar, at the left edge of today's column, inside the frame, with
+    clear paper between it and everything but the rule it sits on."""
+    planner = {"events": _events([1, 12, 12, 1, 1, 12, 1]), "todos": {}}
+    tops = []
+    for i in range(7):
+        img, _ = screens._daily(1200, 1600, None, planner, MONDAY + timedelta(days=i))
+        left, w = screens.WEEK_BAR_X[i // 4], screens.WEEK_BAR_W
+        bars = [(a, b) for a, b in _ink_runs(img, left + 4, left + w) if b - a >= screens.WEEK_BAR_H]
+        other = screens.WEEK_BAR_X[1 - i // 4]
+        assert not [1 for a, b in _ink_runs(img, other + 4, other + w) if b - a >= screens.WEEK_BAR_H], i
+        (top, bottom), = bars
+        assert bottom < 1600 - 1, i
+        assert img.crop((left, top, left + w, bottom)).getcolors() == [(w * (bottom - top), (0, 0, 0))], i
+        beside = img.crop((left + w, top, left + w + 4, bottom))
+        assert beside.getcolors() == [(4 * (bottom - top), (255, 255, 255))], i
+        tops.append(top)
+    assert tops[:4] == sorted(set(tops[:4])) and tops[4:] == sorted(set(tops[4:]))
