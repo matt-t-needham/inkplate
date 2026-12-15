@@ -1486,12 +1486,15 @@ WEEK_DAY_GAP, WEEK_SPREAD_MAX = 18, 70      # between days; spare height added p
 WEEK_MIN_ROWS = 2          # a day keeps this many rows before a fuller one gives up more
 WEEK_NUM, WEEK_WD = 40, 14 # day number and weekday (Michroma)
 WEEK_DAY_W = 88            # the day number's column
-WEEK_DISC = 26             # today's disc, its radius
+# Today's black box behind its number, weekday and weather: left, top, right,
+# bottom from the day's top-left. It stops short of the time column and, at
+# the smallest gap (WEEK_DAY_GAP), of the next day's number.
+WEEK_TODAY_BOX = (-8, 1, 82, 100)
 WEEK_WX, WEEK_WX_ICON, WEEK_WX_Y = 16, 20, 82   # the day's high, its icon, their centre line
 WEEK_TIME, WEEK_TIME_W = 21, 104   # time (Michroma), and its column
 WEEK_ALLDAY = 15
 WEEK_TAG_W, WEEK_TAG_H, WEEK_TAG_FONT = 48, 34, 20
-WEEK_TEXT, WEEK_MORE = 28, 26      # title; "+N more" and "Nothing on" (serif italic)
+WEEK_TEXT, WEEK_MORE = 28, 26      # title and "Nothing on"; "+N more" (serif italic)
 
 
 def _daily_art_box(width: int, height: int):
@@ -2283,42 +2286,37 @@ def _plan_week(days: list[list[dict]], h: float) -> list[_Block]:
 
 def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _Block,
               x: int, top: float, w: int, X, Y, weather: dict | None) -> None:
-    """One day at (x, top), layout px: its number (in a black disc for
-    today) with the weekday under it and, from today on, its `weather` (a
-    get_forecast entry) under that; then a row per event — time or ALL
-    DAY, owner tag, title cut to fit after a whole word — or "Nothing on";
-    "+N more" when it shows fewer rows than events. A day before today is
-    then faded by a checker knock-out (_knock_out)."""
+    """One day at (x, top), layout px: its number with the weekday under
+    it and, from today on, its `weather` (a get_forecast entry) under that,
+    all three white on a black box for today; then a row per event — time
+    or ALL DAY, owner tag, title cut to fit after a whole word — or
+    "Nothing on" where a title goes; "+N more" when it shows fewer rows
+    than events. A day before today is then faded by a checker knock-out
+    (_knock_out)."""
     d = ImageDraw.Draw(img)
     f_wd = _font(Y(WEEK_WD), style="display")
     nx, ny = X(x), Y(top + 2)
+    ink = BLACK
     if dy == today:
-        r = WEEK_DISC
-        d.ellipse([nx, ny, nx + X(2 * r), ny + Y(2 * r)], fill=BLACK)
-        size = WEEK_NUM * (0.58 if dy.day > 9 else 0.8)
-        d.text((nx + X(r), ny + Y(r)), str(dy.day), font=_font(Y(round(size)), style="display"),
-               fill=WHITE, anchor="mm")
-        d.text((nx + X(r), ny + Y(2 * r + WEEK_WD + 1)), dy.strftime("%a").upper(), font=f_wd,
-               fill=BLACK, anchor="ms")
-    else:
-        base = ny + Y(round(WEEK_NUM * 0.92))
-        d.text((nx, base), str(dy.day), font=_font(Y(WEEK_NUM), style="display"), fill=BLACK,
-               anchor="ls")
-        d.text((nx + X(2), base + Y(WEEK_WD + 12)), dy.strftime("%a").upper(), font=f_wd,
-               fill=BLACK, anchor="ls")
-
+        l, t, r, b_ = WEEK_TODAY_BOX
+        d.rectangle([X(x + l), Y(top + t), X(x + r) - 1, Y(top + b_) - 1], fill=BLACK)
+        ink = WHITE
+    base = ny + Y(round(WEEK_NUM * 0.92))
+    d.text((nx, base), str(dy.day), font=_font(Y(WEEK_NUM), style="display"), fill=ink, anchor="ls")
+    d.text((nx + X(2), base + Y(WEEK_WD + 12)), dy.strftime("%a").upper(), font=f_wd, fill=ink,
+           anchor="ls")
     if weather and dy >= today:
-        _day_weather(d, weather, nx + X(2), Y(top + WEEK_WX_Y), X, Y)
+        _day_weather(d, weather, nx + X(2), Y(top + WEEK_WX_Y), ink, X, Y)
 
     rx, right = x + WEEK_DAY_W, x + w
     f_more = _font(Y(WEEK_MORE), style="serif_italic")
-    if not events:
-        d.text((X(rx), Y(top + WEEK_ROW / 2 + 9)), "Nothing on", font=f_more, fill=BLACK,
-               anchor="ls")
     f_time, f_allday = _font(Y(WEEK_TIME), style="display"), _font(Y(WEEK_ALLDAY), style="display")
     f_title, f_tag = _font(Y(WEEK_TEXT)), _font(Y(WEEK_TAG_FONT))
     tag_x = rx + WEEK_TIME_W
     title_x = tag_x + WEEK_TAG_W + 12
+    if not events:
+        d.text((X(title_x), Y(top + WEEK_ROW / 2 + WEEK_TEXT * 0.36)), "Nothing on", font=f_title,
+               fill=BLACK, anchor="ls")
     for i, ev in enumerate(_day_lines(events, b.rows)):
         mid = top + i * WEEK_ROW + WEEK_ROW / 2
         if isinstance(ev, str):                      # "+N more"
@@ -2338,18 +2336,18 @@ def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _B
         _knock_out(img, (X(x - 4), Y(top - 4), X(x + w + 4), Y(top + b.h + 4)))
 
 
-def _day_weather(d: ImageDraw.ImageDraw, weather: dict, x: int, cy: int, X, Y) -> None:
+def _day_weather(d: ImageDraw.ImageDraw, weather: dict, x: int, cy: int, ink, X, Y) -> None:
     """The day's weather icon and high (°F) on one line from x, centred on
     cy, frame px. It ends a few px under the shortest day (WEEK_HEAD), in
     the gap every day leaves, so no day grows for it (DECISIONS §43)."""
     cp = WI_GLYPHS[datasources.icon_kind(weather["code"])]
     size = Y(WEEK_WX_ICON)
     iw = _glyph_width(d, cp, size)
-    _glyph(d, round(x + iw / 2), cy, size, cp, ICON_INK)
+    _glyph(d, round(x + iw / 2), cy, size, cp, ink)
     high = str(_c_to_f(weather["tmax"]))
     f = _font(Y(WEEK_WX), style="display")
     _, t, _, b = d.textbbox((0, 0), high, font=f)
-    _deg(d, x + iw + X(6), round(cy - (t + b) / 2), high, Y(WEEK_WX), BLACK)
+    _deg(d, x + iw + X(3), round(cy - (t + b) / 2), high, Y(WEEK_WX), ink)
 
 
 def _line_notes(d: ImageDraw.ImageDraw, planner: dict, x: int, top: int, X, Y) -> None:
