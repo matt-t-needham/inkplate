@@ -67,10 +67,6 @@ def test_weather_icon_kinds_all_drawable():
         screens._weather_icon(d, 100, 100, 40, kind)
 
 
-def test_c_to_f():
-    assert screens._c_to_f(0) == 32
-    assert screens._c_to_f(100) == 212
-    assert screens._c_to_f(26.8) == 80
 
 
 def _sheet(w=900, h=1200, paper=(238, 234, 224)):

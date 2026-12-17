@@ -16,11 +16,11 @@ arrived).
 Three widgets, each failing independently (a dead API degrades one box, never
 the panel):
 
-- **Weather** (Open-Meteo, keyless) — current temp in °C and °F, condition
+- **Weather** (Open-Meteo, keyless) — current temp in °C, condition
   icons from [Weather Icons](https://erikflowers.github.io/weather-icons/)
   (eleven states: sun, partly, cloud, fog, drizzle, rain, showers, sleet,
   snow, storm, hail), today's sunrise/sunset, and three days with low on the
-  left and high on the right in both units. Location is set in the control
+  left and high on the right. Location is set in the control
   pane (defaults to the HTPC's IP geolocation).
 - **Animal engraving** — a daily historical animal print from Wikimedia
   Commons, rotating across seven corpuses: Iconographia Zoologica (Amsterdam,
