@@ -309,10 +309,6 @@ def _prep_engraving(art: Image.Image) -> tuple[Image.Image, bool]:
     return sheet.crop(box), is_scene
 
 
-def _c_to_f(c: float) -> int:
-    return round(c * 9 / 5 + 32)
-
-
 def _hhmm(iso: str) -> str:
     try:
         return iso.split("T")[1][:5]
@@ -323,15 +319,15 @@ def _hhmm(iso: str) -> str:
 
 
 def _deg(d: ImageDraw.ImageDraw, x: int, y: int, text: str, size: int, fill,
-         suffix: str = "", halo: dict | None = None, measure: bool = False) -> int:
+         halo: dict | None = None, measure: bool = False) -> int:
     """Draw `text` in Michroma followed by a drawn degree ring (Michroma's own
-    ° glyph renders as a clunky baseline 'o'), then an optional suffix ('F').
+    ° glyph renders as a clunky baseline 'o').
     Returns the total width; measure=True computes it without drawing."""
     f = _font(size, style="display")
     r = max(2, int(size * 0.11))
     gap = max(2, size // 24)
     w_text = d.textlength(text, font=f)
-    w = w_text + gap + 2 * r + (gap + d.textlength(suffix, font=f) if suffix else 0)
+    w = w_text + gap + 2 * r
     if measure:
         return int(w)
     halo = halo or {}
@@ -344,8 +340,6 @@ def _deg(d: ImageDraw.ImageDraw, x: int, y: int, text: str, size: int, fill,
         d.ellipse([cx - r - pad, cy - r - pad, cx + r + pad, cy + r + pad],
                   outline=halo.get("stroke_fill", WHITE), width=ow + 2 * pad)
     d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=fill, width=ow)
-    if suffix:
-        d.text((cx + r + gap, y), suffix, font=f, fill=fill, **halo)
     return int(w)
 
 
@@ -387,7 +381,7 @@ ART_LAYOUTS = (LANDSCAPE_LAYOUT, *PORTRAIT_LAYOUTS, DAILY_LAYOUT)
 ART_LAYOUT_NAMES = {"landscape": "landscape layout", "hero": "portrait hero layout",
                     "stack": "portrait stack layout", "daily": "daily view"}
 
-WEATHER_BLOCK_H = 440      # top of the glyph row to the bottom of the °F line
+WEATHER_BLOCK_H = 440      # top of the glyph row to the bottom of the forecast days
 # Portrait: the weather's first row (glyph · 21° · HIGH 28°) reaches x≈920 of
 # 1200, so the caption can't share that row as it does in landscape — it
 # tucks under the HIGH temperature instead, right-aligned.
@@ -1161,10 +1155,10 @@ def _draw_weather(d: ImageDraw.ImageDraw, weather: dict | None, LX: int, top: in
     icon_w = _weather_icon_width(d, icon_r, kind)
     _weather_icon(d, LX + icon_w // 2, P(132), icon_r, kind)
     x = LX + icon_w + X(28)
-    x += _temp_cf(d, x, P(44), weather["current_c"], Y(130), BLACK, halo) + X(46)
+    x += _temp_c(d, x, P(44), weather["current_c"], Y(130), BLACK, halo) + X(46)
     f_lab = _font(Y(20), style="display")
     d.text((x, P(62)), "HIGH", font=f_lab, fill=BLACK, **halo)
-    x_end = x + _temp_cf(d, x, P(92), today["tmax"], Y(64), RED, halo)
+    x_end = x + _temp_c(d, x, P(92), today["tmax"], Y(64), RED, halo)
 
     f_t = _font(Y(30), style="display")
     gsz = Y(60)
@@ -1184,14 +1178,11 @@ def _draw_weather(d: ImageDraw.ImageDraw, weather: dict | None, LX: int, top: in
         _weather_icon(d, cx0 + iw // 2, P(356), Y(30), dk)
         d.text((cx0 + iw + X(12), P(340)), _dow(day["date"]), font=f_day,
                fill=BLACK, **halo)
-        # Low then high, both units.
+        # Low then high.
         lo, hi = str(round(day["tmin"])), str(round(day["tmax"]))
         w_lo = _deg(d, cx0, P(396), lo, Y(38), BLUE, halo=halo)
         _deg(d, cx0 + w_lo + X(18), P(396), hi, Y(38), RED, halo=halo)
-        d.text((cx0, P(452)),
-               f"{_c_to_f(day['tmin'])} / {_c_to_f(day['tmax'])} °F",
-               font=_font(Y(22)), fill=BLACK, **halo)
-    return (LX, top, max(x_end, LX + X(2 * 256)), P(452) + Y(28))
+    return (LX, top, max(x_end, LX + X(2 * 256)), P(396) + Y(44))
 
 
 def _draw_weather_centred(d: ImageDraw.ImageDraw, weather: dict | None, cx: int,
@@ -1213,16 +1204,16 @@ def _draw_weather_centred(d: ImageDraw.ImageDraw, weather: dict | None, cx: int,
     # Row 1, centred: glyph · 21° · HIGH 28°
     kind = datasources.icon_kind(today["code"])
     iw = _weather_icon_width(d, Y(58), kind)
-    w_cur = _temp_cf(d, 0, 0, weather["current_c"], Y(124), BLACK, halo, measure=True)
-    w_hi = _temp_cf(d, 0, 0, today["tmax"], Y(60), RED, halo, measure=True)
+    w_cur = _temp_c(d, 0, 0, weather["current_c"], Y(124), BLACK, halo, measure=True)
+    w_hi = _temp_c(d, 0, 0, today["tmax"], Y(60), RED, halo, measure=True)
     x = cx - (iw + X(28) + w_cur + X(44) + w_hi) // 2
     _weather_icon(d, x + iw // 2, top + Y(84), Y(58), kind)
     x += iw + X(28)
-    x += _temp_cf(d, x, top, weather["current_c"], Y(124), BLACK, halo) + X(44)
+    x += _temp_c(d, x, top, weather["current_c"], Y(124), BLACK, halo) + X(44)
     d.text((x, top + Y(16)), "HIGH", font=_font(Y(20), style="display"), fill=BLACK, **halo)
-    _temp_cf(d, x, top + Y(46), today["tmax"], Y(60), RED, halo)
+    _temp_c(d, x, top + Y(46), today["tmax"], Y(60), RED, halo)
 
-    # Row 2, left block: the next two days (glyph + weekday, low / high, °F).
+    # Row 2, left block: the next two days (glyph + weekday, low / high).
     ry = top + Y(206)
     f_day = _font(Y(28), style="display")
     x = left
@@ -1234,8 +1225,6 @@ def _draw_weather_centred(d: ImageDraw.ImageDraw, weather: dict | None, cx: int,
         lo, hi = str(round(day["tmin"])), str(round(day["tmax"]))
         wl = _deg(d, x, ry + Y(52), lo, Y(36), BLUE, halo=halo)
         _deg(d, x + wl + X(16), ry + Y(52), hi, Y(36), RED, halo=halo)
-        d.text((x, ry + Y(104)), f"{_c_to_f(day['tmin'])} / {_c_to_f(day['tmax'])} °F",
-               font=_font(Y(20)), fill=BLACK, **halo)
         x += X(210)
 
     # Row 2, right block: sunrise over sunset, times flush right, glyphs in
@@ -1313,24 +1302,10 @@ def _dow(iso: str) -> str:
         return "?"
 
 
-def _temp_cf(d: ImageDraw.ImageDraw, x: int, y: int, c: float, size: int, fill,
-             halo: dict, measure: bool = False) -> int:
-    """Big °C with the °F tucked small at its bottom-right. Returns width."""
-    big = str(round(c))
-    f_size = max(8, int(size * 0.30))
-    small = str(_c_to_f(c))
-    w_c = _deg(d, x, y, big, size, fill, measure=True)
-    w_f = _deg(d, 0, 0, small, f_size, RED if fill == BLACK else fill, suffix="F",
-               measure=True)
-    pad = int(size * 0.04)
-    if measure:
-        return w_c + pad + w_f
-    _deg(d, x, y, big, size, fill, halo=halo)
-    bottom = d.textbbox((x, y), big, font=_font(size, style="display"))[3]
-    fy = bottom - d.textbbox((0, 0), small, font=_font(f_size, style="display"))[3]
-    _deg(d, x + w_c + pad, fy, small, f_size, RED if fill == BLACK else fill,
-         suffix="F", halo=halo)
-    return w_c + pad + w_f
+def _temp_c(d: ImageDraw.ImageDraw, x: int, y: int, c: float, size: int, fill,
+            halo: dict, measure: bool = False) -> int:
+    """A whole-degree °C temperature. Returns width."""
+    return _deg(d, x, y, str(round(c)), size, fill, halo=halo, measure=measure)
 
 
 def _cm(v) -> int:

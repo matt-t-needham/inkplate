@@ -1265,10 +1265,10 @@ it reading as a hill. The sun is a filled disc with *detached* rays; joined
 thick rays read as a gear. `_weather_icon` now takes the Image as well as the
 Draw, because mask-pasting needs the image itself.
 
-**Layout:** the current temperature, °F line and sunrise/sunset row are each
+**Layout:** the current temperature and sunrise/sunset row are each
 centred on the three-day row below them (columns at 170/435/700 → centre
 435), measured rather than hand-placed. Low is on the left and high on the
-right in both units, everywhere.
+right, everywhere.
 
 **Content cadences:** `animal_period_days` / `question_period_days` (default
 1, pane-editable) are independent of `refresh_minutes` — the panel still
