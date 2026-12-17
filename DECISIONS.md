@@ -201,7 +201,7 @@ without taking extra space.
   (family, skin tone, gendered pose) shows its first emoji and a flag
   its two letters: joining them needs libraqm's shaping, and having that
   in the image would also shift all the other text a little.
-- **The day's weather** (portrait only) is an icon and the high in °F
+- **The day's weather** (portrait only) is an icon and the high in °C
   under the weekday, from today on; a past day has none. It
   ends at most 7 px past the shortest day, in the gap every day leaves,
   so nothing moves for it.

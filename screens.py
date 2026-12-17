@@ -2336,14 +2336,14 @@ def _draw_day(img: Image.Image, dy: date, today: date, events: list[dict], b: _B
 
 
 def _day_weather(d: ImageDraw.ImageDraw, weather: dict, x: int, cy: int, X, Y) -> None:
-    """The day's weather icon and high (°F) on one line from x, centred on
+    """The day's weather icon and high (°C) on one line from x, centred on
     cy, frame px. It ends a few px under the shortest day (WEEK_HEAD), in
     the gap every day leaves, so no day grows for it (DECISIONS §43)."""
     cp = WI_GLYPHS[datasources.icon_kind(weather["code"])]
     size = Y(WEEK_WX_ICON)
     iw = _glyph_width(d, cp, size)
     _glyph(d, round(x + iw / 2), cy, size, cp, ICON_INK)
-    high = str(_c_to_f(weather["tmax"]))
+    high = str(round(weather["tmax"]))
     f = _font(Y(WEEK_WX), style="display")
     _, t, _, b = d.textbbox((0, 0), high, font=f)
     _deg(d, x + iw + X(3), round(cy - (t + b) / 2), high, Y(WEEK_WX), BLACK)
