@@ -435,10 +435,10 @@ def test_two_photos_replace_the_print_on_the_portrait_line_only(data_dir, fake_d
 def test_day_weather_lands_on_blank_paper_from_today_on_and_moves_nothing():
     """In the tightest week there is (columns full, one-event days at the
     smallest gap and at the page's foot), whichever day is today and even
-    at a three-digit high: the weather touches no other ink, the line and
+    at a double-digit negative high: the weather touches no other ink, the line and
     the week stay where they were, and days before today have none."""
     from PIL import ImageChops
-    forecast = {(MONDAY + timedelta(days=i)).isoformat(): {"code": 95, "tmax": 42.0} for i in range(7)}
+    forecast = {(MONDAY + timedelta(days=i)).isoformat(): {"code": 95, "tmax": -20.0} for i in range(7)}
     planner = {"events": _events([1, 12, 12, 1, 1, 12, 1]), "todos": {}}
     for i in range(7):
         today = MONDAY + timedelta(days=i)
