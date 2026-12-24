@@ -4,44 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inkplate</title>
+<link rel="stylesheet" href="https://bix.computer/bix.css">
 <link rel="icon" type="image/svg+xml" href="https://bix.computer/favicon.svg">
 <style>
-  /* Catppuccin Mocha — house palette (matches bix-ai / bix-demucs) */
-  :root {
-    --bg:#1e1e2e; --surface0:#313244; --surface1:#45475a;
-    --text:#cdd6f4; --subtext:#a6adc8;
-    --yellow:#f9e2af; --green:#a6e3a1; --red:#f38ba8; --mauve:#cba6f7;
-  }
-  * { box-sizing:border-box; }
   body {
-    margin:0; background:var(--bg); color:var(--text);
-    font:14px/1.5 system-ui, -apple-system, sans-serif;
+    margin:0; background:var(--bix-bg, #1e1e2e); color:var(--bix-text, #cdd6f4);
+    font:15px/1.5 var(--bix-sans, "Helvetica Neue", Helvetica, Arial, sans-serif);
   }
-  header {
-    display:flex; align-items:center; gap:14px;
-    padding:14px 22px; border-bottom:1px solid var(--surface1);
-  }
-  header h1 { font-size:20px; font-weight:300; letter-spacing:-.02em; margin:0; }
-  .bix-dot { font-style:normal; color:var(--bix-accent, #fab387); }
-  .dev-badge { display:flex; align-items:center; gap:7px; color:var(--subtext); font-size:13px; }
-  .dot { width:9px; height:9px; border-radius:50%; background:var(--surface1); }
-  .dot.ok   { background:var(--green); }
-  .dot.warn { background:var(--yellow); }
-  .dot.bad  { background:var(--red); }
-  header .spacer { margin-left:auto; }
+  .bix-actions .bix-status { font-size:.85rem; }
 
-  main {
-    display:grid; grid-template-columns: 1fr 360px; gap:18px;
-    padding:18px 22px; max-width:1400px; margin:0 auto;
-  }
-  @media (max-width: 980px) { main { grid-template-columns:1fr; } }
-
-  .card { background:var(--surface0); border:1px solid var(--surface1); border-radius:10px; padding:16px; }
-  .card h2 {
-    margin:0 0 12px; font-size:11px; letter-spacing:.08em; text-transform:uppercase;
-    color:var(--subtext); font-weight:600;
-  }
-  .col { display:flex; flex-direction:column; gap:18px; min-width:0; }
+  /* Preview and device on the left, what's showing and settings on the right
+     (one column on phones). */
+  .layout { display:grid; grid-template-columns:1fr; gap:0 40px; }
+  @media (min-width: 900px) { .layout { grid-template-columns:minmax(0, 1fr) 360px; } }
+  .col { display:flex; flex-direction:column; min-width:0; }
+  .col > section > .bix-h2:first-child { margin-top:20px; }
 
   /* Preview: the panel simulation, the print dragged on it (placement.js).
      Panel hung vertically: previews are upright (what's on the wall), so the
@@ -49,37 +26,22 @@
   #preview.portrait { --pl-maxh: min(78vh, 900px); }
   #preview-ctl:empty { display:none; }
   #preview-ctl { margin-top:10px; }
-  .preview-bar { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
-  .meta-line { color:var(--subtext); font-size:12px; margin-top:8px; }
+  .preview-bar { display:flex; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .meta-line { color:var(--bix-text-soft, #a6adc8); font-size:13px; margin-top:8px; }
 
-  button.primary {
-    background:var(--mauve); color:#11111b; border:none; border-radius:7px;
-    padding:7px 14px; font:inherit; font-weight:600; cursor:pointer;
-  }
-  button.primary:disabled { opacity:.5; cursor:default; }
-  button.ghost {
-    background:none; border:1px solid var(--surface1); color:var(--text);
-    border-radius:7px; padding:7px 14px; font:inherit; cursor:pointer;
-  }
+  /* Config form: label left, field right. */
+  .field { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+  .field label { color:var(--bix-text-soft, #a6adc8); }
+  .field .bix-input { width:11rem; flex:none; font-variant-numeric:tabular-nums; }
+  .field input[type=checkbox] { width:20px; height:20px; margin:12px 0; }
+  .save-row { display:flex; align-items:center; gap:10px; margin-top:6px; }
+  #save-msg { font-size:13px; }
+  #save-msg.ok { color:var(--bix-text-soft, #a6adc8); } #save-msg.err { color:var(--bix-danger, #f38ba8); }
 
-  /* Config form */
-  .field { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:11px; }
-  .field label { color:var(--subtext); }
-  .field select, .field input[type=number] {
-    background:var(--bg); color:var(--text); border:1px solid var(--surface1);
-    border-radius:6px; padding:6px 8px; font:inherit; width:140px;
-    font-variant-numeric:tabular-nums;
-  }
-  .field input[type=checkbox] { accent-color:var(--mauve); width:16px; height:16px; }
-  #save-msg { font-size:12px; margin-left:8px; }
-  #save-msg.ok { color:var(--green); } #save-msg.err { color:var(--red); }
-
-  /* Stats grid (house .hi-stat pattern) */
-  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .stat { background:var(--bg); border-radius:7px; padding:8px 10px; }
-  .stat .k { color:var(--subtext); font-size:11px; }
-  .stat .v { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .stat .v.green { color:var(--green); } .stat .v.red { color:var(--red); }
+  /* Device: hairline rows, the value's state shown by a status shape. */
+  .stats .k { color:var(--bix-text-faint, #6c7086); font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; }
+  .stats .v { font-variant-numeric:tabular-nums; }
+  .stats .v .bix-status { font-size:1rem; color:inherit; }
 
   /* Now showing: one row per picture, each with its thumbnail (the
      cached file) and its own cycle button; the print not on the panel last. */
@@ -90,31 +52,26 @@
   .now-row { display:grid; grid-template-columns:64px minmax(0, 1fr); gap:4px 12px; }
   .now-row .thumb {
     width:64px; height:64px; object-fit:cover; border-radius:6px;
-    border:1px solid var(--surface1); background:var(--bg); grid-row:span 2;
+    border:1px solid var(--bix-border-strong, #45475a); background:var(--bix-bg-sunken, #181825); grid-row:span 2;
   }
   .now-row .thumb.none { visibility:hidden; }
   .now-row .btn-row, .now-row .meta-line { grid-column:1 / -1; }
-  .now-row button { min-height:44px; }
-  .now-row .k { color:var(--subtext); font-size:11px; margin-bottom:4px; }
-  .now-row .v { font-weight:600; }
-  .now-row .sub { color:var(--subtext); font-size:12px; }
+  .now-row .k { color:var(--bix-text-faint, #6c7086); font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; margin-bottom:4px; }
+  .now-row .v { font-size:1.05rem; }
+  .now-row .sub { color:var(--bix-text-soft, #a6adc8); font-size:13px; }
   .btn-row { display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
-  button.danger {
-    background:none; border:1px solid var(--red); color:var(--red);
-    border-radius:7px; padding:5px 12px; font:inherit; cursor:pointer;
-  }
-  button.danger:disabled, button.ghost:disabled, .switcher button:disabled { opacity:.5; cursor:default; }
-  .msg { font-size:12px; } .msg.ok { color:var(--green); } .msg.err { color:var(--red); }
+  .msg { font-size:13px; } .msg.ok { color:var(--bix-text-soft, #a6adc8); } .msg.err { color:var(--bix-danger, #f38ba8); }
 
-  /* Screen switcher: the active one is filled and bold, not just coloured. */
-  .switcher { max-width:1400px; margin:0 auto; padding:18px 22px 0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-  .switcher .seg { display:flex; border:1px solid var(--surface1); border-radius:8px; overflow:hidden; }
+  /* Screen switcher: the active one is filled and heavier, not just coloured. */
+  .switcher { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .switcher .seg { display:flex; flex-wrap:wrap; border:1px solid var(--bix-border-strong, #45475a); border-radius:var(--bix-radius, 8px); overflow:hidden; }
   .switcher button {
-    min-height:44px; min-width:120px; padding:0 18px; font:inherit; font-size:15px;
-    background:none; color:var(--text); border:none; cursor:pointer;
+    min-height:var(--bix-tap, 44px); min-width:6.5rem; padding:0 16px; font:inherit; font-size:15px;
+    background:none; color:var(--bix-text-soft, #a6adc8); border:none; cursor:pointer;
   }
-  .switcher button + button { border-left:1px solid var(--surface1); }
-  .switcher button[aria-pressed="true"] { background:var(--mauve); color:#11111b; font-weight:700; }
+  .switcher button + button { border-left:1px solid var(--bix-border-strong, #45475a); }
+  .switcher button[aria-pressed="true"] { background:var(--bix-surface-2, #45475a); color:var(--bix-text, #cdd6f4); font-weight:500; }
+  .switcher button:disabled { opacity:.5; cursor:default; }
   /* The bingo card picker under it: whose cards (a filter), then those
      cards by name, each its own button so a long list wraps. */
   .card-pick { flex-direction:column; align-items:flex-start; gap:8px; padding-top:10px; }
@@ -122,23 +79,30 @@
   .card-pick button { min-width:0; padding:0 12px; font-size:14px; }
   #card-list { display:flex; flex-wrap:wrap; gap:8px; }
   #card-list:empty { display:none; }
-  #card-list button { border:1px solid var(--surface1); border-radius:8px; }
-  #card-note { color:var(--subtext); font-size:13px; }
+  #card-list button { border:1px solid var(--bix-border-strong, #45475a); border-radius:var(--bix-radius, 8px); }
+  #card-note { color:var(--bix-text-soft, #a6adc8); font-size:13px; }
   #card-note:empty { display:none; }
   /* The daily line's pictures, under the render buttons while Daily is shown. */
   .line-pick { margin:0; padding:10px 0 0; }
   .line-pick[hidden] { display:none; }
-  .line-pick .hint { color:var(--subtext); font-size:13px; flex-basis:100%; }
-  /* Render now: tap-sized */
-  .preview-bar button { min-height:44px; }
+  .line-pick .hint { color:var(--bix-text-soft, #a6adc8); font-size:13px; flex-basis:100%; }
+  @media (max-width: 899px) {
+    .field .bix-input { width:min(11rem, 50vw); }
+    /* Phones: the device line drops under the crumb so the crumb stays whole. */
+    .bix-head { flex-wrap:wrap; row-gap:0; }
+    .bix-actions { flex-basis:100%; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Inkplate<i class="bix-dot">.</i></h1>
-  <div class="dev-badge"><span class="dot" id="dev-dot"></span><span id="dev-status">loading…</span></div>
+<div class="bix-page">
+<header class="bix-head">
+  <nav class="bix-site" aria-label="Breadcrumb"><a href="https://bix.computer/">bix.computer</a><span class="sep">/</span><span aria-current="page">inkplate</span></nav>
+  <div class="bix-actions"><span class="bix-status" data-s="idle" id="dev-status">loading…</span></div>
 </header>
+<h1 class="bix-title bix-h1">Inkplate<i class="bix-dot">.</i></h1>
 
+<main class="bix-main wide">
 <div class="switcher" role="group" aria-label="Screen">
   <div class="seg">
     <button type="button" data-screen="dashboard" aria-pressed="false">Dashboard</button>
@@ -160,13 +124,14 @@
   <span class="msg" id="card-msg"></span>
 </div>
 
-<main>
+<div class="layout">
   <div class="col">
-    <div class="card">
+    <section>
+      <h2 class="bix-h2">Preview</h2>
       <div id="preview"></div>
       <div id="preview-ctl"></div>
       <div class="preview-bar">
-        <button class="primary" id="btn-render">Render now → push</button>
+        <button class="bix-button primary" id="btn-render">Render now → push</button>
       </div>
       <div class="switcher line-pick" id="line-pick" role="group" aria-label="Line pictures" hidden>
         <div class="seg">
@@ -176,18 +141,18 @@
         <span class="msg" id="line-msg"></span>
         <span class="hint">Portrait only: the landscape daily and the dashboard keep the print.</span>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Device</h2>
-      <div class="stats" id="dev-stats"></div>
-    </div>
+    <section>
+      <h2 class="bix-h2">Device</h2>
+      <div class="stats bix-list" id="dev-stats"></div>
+    </section>
 
   </div>
 
   <div class="col">
-    <div class="card">
-      <h2>Now showing</h2>
+    <section>
+      <h2 class="bix-h2">Now showing</h2>
       <div class="now-list">
         <div class="now-row" id="now-animal-row">
           <img class="thumb none" id="now-animal-thumb" alt="">
@@ -195,49 +160,51 @@
           <div><div class="v" id="now-animal">—</div>
             <div class="sub" id="now-animal-sub"></div></div>
           <div class="btn-row">
-            <button class="ghost" id="btn-cycle-animal">Next animal</button>
-            <button class="ghost" id="btn-rotate-animal" title="Turn the plate a quarter clockwise — for a scan bound in sideways. Remembered for this image.">Rotate ↻</button>
-            <button class="danger" id="btn-veto-animal">Veto image</button>
+            <button class="bix-button ghost" id="btn-cycle-animal">Next animal</button>
+            <button class="bix-button ghost" id="btn-rotate-animal" title="Turn the plate a quarter clockwise — for a scan bound in sideways. Remembered for this image.">Rotate</button>
+            <button class="bix-button danger" id="btn-veto-animal">Veto image</button>
           </div>
-          <div class="meta-line"><a href="review" style="color:var(--text)">Review upcoming prints</a></div>
+          <div class="meta-line"><a class="bix-link" href="review">Review upcoming prints</a></div>
         </div>
         <div id="now-photos"></div>
         <span class="msg" id="cycle-msg"></span>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Configuration</h2>
+    <section>
+      <h2 class="bix-h2">Configuration</h2>
       <div class="field"><label for="f-rotation" title="How the panel is hung: degrees turned clockwise from landscape. 90°/270° draw the dashboard portrait; the device still receives its native 1600×1200 frame, pre-turned.">Panel rotation</label>
-        <select id="f-rotation">
+        <select id="f-rotation" class="bix-input">
           <option value="0">0° · landscape</option>
           <option value="90">90° · portrait</option>
           <option value="180">180° · upside down</option>
           <option value="270">270° · portrait</option>
         </select></div>
-      <div class="field" id="field-portrait-layout"><label for="f-portrait-layout" title="hero: engraving centred above a symmetric weather band (temperature centred, forecast left, sunrise/sunset right) and a centred snow row along the bottom border. stack: weather and caption on top, engraving below.">Portrait layout</label><select id="f-portrait-layout"></select></div>
-      <div class="field"><label for="f-refresh" title="How often the panel itself redraws — governs how fresh the temperature is. Slots count from a daily anchor (06:00 by default), so there is always a refresh then.">Refresh cadence (min)</label><input id="f-refresh" type="number" min="1" max="1440"></div>
-      <div class="field"><label for="f-animal-period" title="How often a new engraving and photos are chosen.">Image cadence (days)</label><input id="f-animal-period" type="number" min="1" max="365"></div>
+      <div class="field" id="field-portrait-layout"><label for="f-portrait-layout" title="hero: engraving centred above a symmetric weather band (temperature centred, forecast left, sunrise/sunset right) and a centred snow row along the bottom border. stack: weather and caption on top, engraving below.">Portrait layout</label><select id="f-portrait-layout" class="bix-input"></select></div>
+      <div class="field"><label for="f-refresh" title="How often the panel itself redraws — governs how fresh the temperature is. Slots count from a daily anchor (06:00 by default), so there is always a refresh then.">Refresh cadence (min)</label><input id="f-refresh" class="bix-input" type="number" min="1" max="1440"></div>
+      <div class="field"><label for="f-animal-period" title="How often a new engraving and photos are chosen.">Image cadence (days)</label><input id="f-animal-period" class="bix-input" type="number" min="1" max="365"></div>
       <div class="field"><label for="f-tethered">Tethered mode (no deep sleep)</label><input id="f-tethered" type="checkbox"></div>
-      <div class="field"><label for="f-poll">Tethered poll (sec)</label><input id="f-poll" type="number" min="5" max="600"></div>
-      <div class="field"><label for="f-location">Weather location</label><input id="f-location" type="text" maxlength="60" style="width:140px;background:var(--bg);color:var(--text);border:1px solid var(--surface1);border-radius:6px;padding:6px 8px;font:inherit"></div>
-      <div class="field"><label for="f-lat">Latitude</label><input id="f-lat" type="number" step="0.0001" min="-90" max="90"></div>
-      <div class="field"><label for="f-lon">Longitude</label><input id="f-lon" type="number" step="0.0001" min="-180" max="180"></div>
-      <div class="field" style="margin-top:16px"><label for="f-snow" title="Seasonal: turn off when the lifts close — the line disappears and nothing is fetched.">Snow report</label><input id="f-snow" type="checkbox"></div>
-      <div class="field"><label for="f-snow-name">Snow location</label><input id="f-snow-name" type="text" maxlength="60" style="width:140px;background:var(--bg);color:var(--text);border:1px solid var(--surface1);border-radius:6px;padding:6px 8px;font:inherit"></div>
-      <div class="field"><label for="f-snow-lat">Snow latitude</label><input id="f-snow-lat" type="number" step="0.0001" min="-90" max="90"></div>
-      <div class="field"><label for="f-snow-lon">Snow longitude</label><input id="f-snow-lon" type="number" step="0.0001" min="-180" max="180"></div>
-      <div style="display:flex;align-items:center">
-        <button class="primary" id="btn-save">Save</button><span id="save-msg"></span>
+      <div class="field"><label for="f-poll">Tethered poll (sec)</label><input id="f-poll" class="bix-input" type="number" min="5" max="600"></div>
+      <div class="field"><label for="f-location">Weather location</label><input id="f-location" class="bix-input" type="text" maxlength="60"></div>
+      <div class="field"><label for="f-lat">Latitude</label><input id="f-lat" class="bix-input" type="number" step="0.0001" min="-90" max="90"></div>
+      <div class="field"><label for="f-lon">Longitude</label><input id="f-lon" class="bix-input" type="number" step="0.0001" min="-180" max="180"></div>
+      <div class="field"><label for="f-snow" title="Seasonal: turn off when the lifts close — the line disappears and nothing is fetched.">Snow report</label><input id="f-snow" type="checkbox"></div>
+      <div class="field"><label for="f-snow-name">Snow location</label><input id="f-snow-name" class="bix-input" type="text" maxlength="60"></div>
+      <div class="field"><label for="f-snow-lat">Snow latitude</label><input id="f-snow-lat" class="bix-input" type="number" step="0.0001" min="-90" max="90"></div>
+      <div class="field"><label for="f-snow-lon">Snow longitude</label><input id="f-snow-lon" class="bix-input" type="number" step="0.0001" min="-180" max="180"></div>
+      <div class="save-row">
+        <button class="bix-button ghost" id="btn-save">Save</button><span id="save-msg"></span>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>Test patterns</h2>
-      <div class="field"><label for="f-screen" title="Shows a test pattern instead of the Dashboard, Daily or Bingo screen; applies at once.">Pattern</label><select id="f-screen"></select></div>
-    </div>
+    <section>
+      <h2 class="bix-h2">Test patterns</h2>
+      <div class="field"><label for="f-screen" title="Shows a test pattern instead of the Dashboard, Daily or Bingo screen; applies at once.">Pattern</label><select id="f-screen" class="bix-input"></select></div>
+    </section>
   </div>
+</div>
 </main>
+</div>
 
 <script src="placement.js"></script>
 <script>
@@ -499,7 +466,7 @@ function renderNow(st) {
     const btns = document.createElement('div');
     btns.className = 'btn-row';
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'ghost'; b.textContent = 'Next photo';
+    b.type = 'button'; b.className = 'bix-button ghost'; b.textContent = 'Next photo';
     b.addEventListener('click', () => cycle({what: 'photo', slot: p.slot}, b));
     btns.append(b);
     row.append(img, k, text, btns);
@@ -530,14 +497,15 @@ async function rotateAnimal(btn) {
 $('btn-rotate-animal').addEventListener('click', e => rotateAnimal(e.target));
 
 function renderDeviceBadge(st) {
-  const dot = $('dev-dot'), label = $('dev-status');
+  // The kit's status shape carries the state: ok ●, err ✕, idle ○ (never seen).
+  const label = $('dev-status');
   const last = st.last_checkin;
-  if (!last) { dot.className = 'dot'; label.textContent = 'device: never seen (pre-arrival)'; return; }
+  if (!last) { label.dataset.s = 'idle'; label.textContent = 'device: never seen (pre-arrival)'; return; }
   const ageS = (Date.now()/1000) - last.ts;
   const expected = st.config.tethered ? st.config.tethered_poll_seconds * 3
                                       : st.config.refresh_minutes * 60 * 2.5;
-  if (ageS < expected) { dot.className = 'dot ok'; label.textContent = 'device: online · ' + ago(last.ts); }
-  else { dot.className = 'dot bad'; label.textContent = 'device: missing · last seen ' + ago(last.ts); }
+  if (ageS < expected) { label.dataset.s = 'ok'; label.textContent = 'device: online · ' + ago(last.ts); }
+  else { label.dataset.s = 'err'; label.textContent = 'device: missing · last seen ' + ago(last.ts); }
 }
 
 function renderState(st) {
@@ -572,12 +540,12 @@ function renderState(st) {
   if (last) {
     const pct = st.battery_percent;
     stats.push(['Battery', pct != null ? `${pct}% · ${last.battery_voltage.toFixed(2)} V` : '—',
-                pct != null && pct <= 20 ? 'red' : 'green']);
+                pct == null ? '' : pct <= 20 ? 'warn' : 'ok']);
   } else {
     stats.push(['Last seen', 'never', '']);
   }
-  $('dev-stats').innerHTML = stats.map(([k, v, c]) =>
-    `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`).join('');
+  $('dev-stats').innerHTML = stats.map(([k, v, s]) =>
+    `<div class="stat bix-row"><div class="k">${k}</div><div class="v">${s ? `<span class="bix-status" data-s="${s}">${v}</span>` : v}</div></div>`).join('');
 }
 
 async function loadState() {
@@ -588,7 +556,7 @@ async function loadState() {
     if (st.config.screen === 'bingo') await loadCards();
     renderState(st);
   } catch (e) {
-    $('dev-dot').className = 'dot bad';
+    $('dev-status').dataset.s = 'err';
     $('dev-status').textContent = 'server unreachable';
   }
 }

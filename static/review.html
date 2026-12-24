@@ -7,21 +7,20 @@
 <link rel="stylesheet" href="https://bix.computer/bix.css">
 <link rel="icon" type="image/svg+xml" href="https://bix.computer/favicon.svg">
 <style>
-  :root { --tap: 44px; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100dvh; overflow: hidden; }
   body {
     background: var(--bix-bg, #1e1e2e); color: var(--bix-text, #cdd6f4);
     font: 15px/1.45 var(--bix-sans, "Helvetica Neue", Helvetica, Arial, sans-serif);
-    display: flex; flex-direction: column;
   }
-  header {
-    flex: none; padding: calc(env(safe-area-inset-top) + 10px) 16px 8px;
-    border-bottom: 1px solid var(--bix-border, #313244);
-  }
-  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-          margin-top: 4px; }
-  h1 { font-weight: 300; letter-spacing: -.035em; line-height: 1.08; font-size: 1.5rem; margin: 0; }
+  /* A full-screen tool: the head sits on the gutter, the preview and its
+     controls fill the rest. */
+  .bix-page.tool { height: 100%; display: flex; flex-direction: column; overflow: hidden;
+    padding-left: 0; padding-right: 0; padding-bottom: 0; }
+  .tool-head { flex: none; padding: 0 max(var(--bix-gutter, 16px), env(safe-area-inset-right)) 8px max(var(--bix-gutter, 16px), env(safe-area-inset-left));
+    border-bottom: 1px solid var(--bix-border, #313244); }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .head .bix-h1 { margin: 0 0 4px; }
   .counts { font-family: var(--bix-mono, ui-monospace, Menlo, monospace); font-size: .8rem;
             color: var(--bix-text-soft, #a6adc8); font-variant-numeric: tabular-nums;
             white-space: nowrap; }
@@ -30,12 +29,12 @@
   /* The page preview takes whatever height the controls leave; it never
      scrolls. The controls scroll inside their own panel if they must. */
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  #stage { flex: 1; min-height: 0; padding: 10px 16px 6px; }
+  #stage { flex: 1; min-height: 0; padding: 10px var(--bix-gutter, 16px) 6px; }
   .wait { height: 100%; display: flex; align-items: center; justify-content: center;
           text-align: center; color: var(--bix-text-soft, #a6adc8); font-size: .92rem;
           border: 1px dashed var(--bix-border-strong, #45475a); border-radius: 12px; padding: 24px; }
   aside { flex: none; max-height: 52dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
-          padding: 6px 16px calc(env(safe-area-inset-bottom) + 10px);
+          padding: 6px var(--bix-gutter, 16px) calc(env(safe-area-inset-bottom) + 10px);
           display: flex; flex-direction: column; gap: 8px;
           border-top: 1px solid var(--bix-border, #313244); }
 
@@ -43,58 +42,48 @@
   .name { font-size: 1.05rem; font-weight: 400; margin: 0; }
   .sub { color: var(--bix-text-soft, #a6adc8); font-size: .82rem; overflow: hidden;
          text-overflow: ellipsis; white-space: nowrap; }
-  /* Reviewed or not: a filled dot vs a hollow ring, always with words. */
-  .mark { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem;
-          color: var(--bix-text-soft, #a6adc8); }
-  .mark::before { content: ""; width: 10px; height: 10px; border-radius: 50%;
-                  border: 1.5px solid currentColor; }
-  .mark.done { color: var(--bix-text, #cdd6f4); }
-  .mark.done::before { background: currentColor; }
+  /* Reviewed or not: the kit's status shape (filled dot vs hollow ring), always with words. */
+  #mark { font-size: .8rem; }
 
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  button { min-height: var(--tap); padding: 0 14px; border-radius: 8px; font: inherit;
-    font-size: 14px; cursor: pointer; background: none; color: var(--bix-text, #cdd6f4);
-    border: 1px solid var(--bix-border-strong, #45475a); }
-  button:disabled { opacity: .45; cursor: default; }
-  button.veto { color: var(--bix-danger, #f38ba8); border-color: var(--bix-danger, #f38ba8); }
   .seg { display: inline-flex; border: 1px solid var(--bix-border-strong, #45475a);
-         border-radius: 8px; overflow: hidden; }
-  .seg button { border: 0; border-radius: 0; color: var(--bix-text-soft, #a6adc8); }
+         border-radius: var(--bix-radius, 8px); overflow: hidden; }
+  .seg button { min-height: var(--bix-tap, 44px); padding: 0 14px; font: inherit; font-size: 14px; cursor: pointer;
+    background: none; border: 0; border-radius: 0; color: var(--bix-text-soft, #a6adc8); }
+  .seg button:disabled { opacity: .45; cursor: default; }
   .seg button + button { border-left: 1px solid var(--bix-border-strong, #45475a); }
-  .seg button[aria-pressed="true"] { background: var(--bix-surface, #313244);
+  .seg button[aria-pressed="true"] { background: var(--bix-surface-2, #45475a);
     color: var(--bix-text, #cdd6f4); font-weight: 500; }
   .nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .nav .next { background: var(--bix-accent, #fab387); color: var(--bix-on-accent, #1e1e2e);
-               border-color: var(--bix-accent, #fab387); font-weight: 500; }
   .name::first-letter { text-transform: uppercase; }
   #adj .pl-ctl { gap: 4px; }
   #adj[hidden] { display: none; }
 
-  .toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 16px);
-    max-width: 640px; margin: 0 auto; background: var(--bix-surface, #313244);
-    border: 1px solid var(--bix-border-strong, #45475a); border-radius: 10px; padding: 12px 14px;
+  .toast { position: fixed; left: var(--bix-gutter, 16px); right: var(--bix-gutter, 16px); bottom: calc(env(safe-area-inset-bottom) + 16px);
+    max-width: 40rem; margin: 0; background: var(--bix-bg-sunken, #181825); color: var(--bix-text, #cdd6f4);
     font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 2; }
   .toast.on { opacity: 1; }
-  .toast.bad { border-color: var(--bix-danger, #f38ba8); }
 
   @media (min-width: 900px) {
-    header { padding-left: 32px; padding-right: 32px; }
     main { flex-direction: row; }
-    #stage { padding: 20px 24px 20px 32px; }
+    #stage { padding: 20px 24px 20px var(--bix-gutter, 16px); }
     aside { width: 360px; max-height: none; border-top: 0;
             border-left: 1px solid var(--bix-border, #313244); padding: 20px 24px; gap: 12px; }
     .nav { margin-top: auto; }
   }
 </style>
 </head>
-<body>
-<header>
-  <div class="bix-site"><a href="./">inkplate</a><span class="sep">/</span>review</div>
+<body class="bix-app">
+<div class="bix-page tool">
+<div class="tool-head">
+  <header class="bix-head">
+    <nav class="bix-site" aria-label="Breadcrumb"><a href="https://bix.computer/">bix.computer</a><span class="sep">/</span><a href="./">inkplate</a><span class="sep">/</span><span aria-current="page">review</span></nav>
+  </header>
   <div class="head">
-    <h1>Upcoming prints<i class="bix-dot">.</i></h1>
+    <h1 class="bix-title bix-h1">Upcoming prints<i class="bix-dot">.</i></h1>
     <span class="counts" id="counts">loading</span>
   </div>
-</header>
+</div>
 <main>
   <div id="stage"><div class="wait">Looking ahead. The first load fetches each upcoming
     print from Wikimedia Commons and can take a minute.</div></div>
@@ -108,17 +97,18 @@
         <button type="button" data-screen="dashboard" aria-pressed="false">Dashboard</button>
         <button type="button" data-screen="daily" aria-pressed="false">Daily</button>
       </span>
-      <button type="button" id="rotate" title="Turn the plate a quarter clockwise, for a scan bound in sideways">Rotate</button>
-      <button type="button" id="veto" class="veto">Veto</button>
+      <button type="button" class="bix-button ghost" id="rotate" title="Turn the plate a quarter clockwise, for a scan bound in sideways">Rotate</button>
+      <button type="button" id="veto" class="veto bix-button danger">Veto</button>
     </div>
     <div id="adj"></div>
     <div class="nav">
-      <button type="button" id="prev">Previous</button>
-      <button type="button" id="next" class="next">Next</button>
+      <button type="button" class="bix-button ghost" id="prev">Previous</button>
+      <button type="button" id="next" class="next bix-button">Next</button>
     </div>
   </aside>
 </main>
-<div class="toast" id="toast" role="status"></div>
+</div>
+<div class="toast bix-notice" id="toast" role="status"></div>
 
 <script src="placement.js"></script>
 <script>
@@ -140,9 +130,15 @@ let ctlFile = null;
 let busy = false;
 
 function toast(m, bad) {
-  const t = $('toast'); t.textContent = m;
-  t.className = 'toast on' + (bad ? ' bad' : '');
-  clearTimeout(t._t); t._t = setTimeout(() => t.className = 'toast', 3500);
+  // A failure carries the kit's ✕ shape, not just a red edge.
+  const t = $('toast');
+  if (bad) {
+    const s = document.createElement('span');
+    s.className = 'bix-status'; s.dataset.s = 'err'; s.textContent = m;
+    t.replaceChildren(s);
+  } else t.textContent = m;
+  t.className = 'toast bix-notice on';
+  clearTimeout(t._t); t._t = setTimeout(() => t.className = 'toast bix-notice', 3500);
 }
 
 function fmtDay(iso) {
@@ -165,7 +161,8 @@ function drawCounts() {
 
 function drawMark() {
   const it = items[idx], a = it && it.animal;
-  $('mark').className = a ? 'mark' + (a.reviewed ? ' done' : '') : '';
+  $('mark').className = a ? 'bix-status' : '';
+  $('mark').dataset.s = a && a.reviewed ? 'ok' : 'idle';
   $('mark').textContent = a ? (a.reviewed ? 'Reviewed' : 'To review') : '';
 }
 
